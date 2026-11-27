@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 
-import { LAVA_PLATE_HEIGHT, passThrough } from './detail'
+import { LAVA_PLATE_HEIGHT, TERRAIN_MORPH, passThrough } from './detail'
 import { LAVA_FLOW_GLSL, LAVA_PIXEL_ANGLE } from './lava-flow'
 
 /**
@@ -9,16 +9,18 @@ import { LAVA_FLOW_GLSL, LAVA_PIXEL_ANGLE } from './lava-flow'
  * open between rafts, hot orange-to-yellow lanes running along the
  * current's own streamlines with cooler folds riding on them. The vertices
  * are raised by its height, the normals bent by the same height, and the
- * paint and glow read from its heat and crust, so none can disagree.
+ * paint and glow read from its heat and crust, with separate filters for
+ * the mesh and the pixels.
  */
 export function withLavaDetail(material: THREE.Material): THREE.Material {
   material.onBeforeCompile = (shader) => {
     // The sheet's own depth over the floor (water-sheet.ts) fades the
     // relief to nothing at a shore, so a raft never stands through the bank.
     passThrough(shader, { attribute: 'depth', type: 'float' })
-    shader.vertexShader = shader.vertexShader
-      .replace('void main() {', `${LAVA_FLOW_GLSL}\nvoid main() {`)
-      .replace(
+    shader.uniforms.lavaMeshLod = TERRAIN_MORPH
+    shader.vertexShader =
+      'uniform vec2 lavaMeshLod;\n' +
+      shader.vertexShader.replace('void main() {', `${LAVA_FLOW_GLSL}\nvoid main() {`).replace(
         '#include <begin_vertex>',
         /* glsl */ `#include <begin_vertex>
       {
@@ -26,7 +28,7 @@ export function withLavaDetail(material: THREE.Material): THREE.Material {
         // cannot carry are averaged out before they alias, and the lift
         // never passes LAVA_PLATE_HEIGHT.
         float lavaView = length((modelViewMatrix * vec4(position, 1.0)).xyz);
-        transformed += normalize(position) * lavaLift(position, detailTime, lavaView, depth) * ${LAVA_PLATE_HEIGHT.toFixed(6)};
+        transformed += normalize(position) * lavaLift(position, detailTime, lavaView, depth, lavaMeshLod.y) * ${LAVA_PLATE_HEIGHT.toFixed(6)};
       }`,
       )
     shader.fragmentShader =
@@ -58,7 +60,7 @@ export function withLavaDetail(material: THREE.Material): THREE.Material {
         // Lit as the relief the vertices were raised by (a little more, for
         // the finer scales the grid cannot carry): its screen slope over
         // the screen's step in position, so a slope is a slope at any range.
-        float lavaRelief = lavaField.y * ${(LAVA_PLATE_HEIGHT * 2.5).toFixed(6)} * (1.0 - smoothstep(0.3, 1.5, lavaDistance));
+        float lavaRelief = lavaField.y * ${(LAVA_PLATE_HEIGHT * 2.5).toFixed(6)} * (1.0 - smoothstep(0.3, 1.5, lavaDistance)) * smoothstep(0.0, 0.0008, v_depth);
         float lavaStep = max(length(dFdx(vViewPosition)) + length(dFdy(vViewPosition)), 1e-9) * 0.5;
         normal = detailBump(-vViewPosition, normal, vec2(dFdx(lavaRelief), dFdy(lavaRelief)) / lavaStep, faceDirection);
         // Cooled crust is dull rock; the melt is glossier, a lane most.

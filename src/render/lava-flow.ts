@@ -9,8 +9,8 @@
  *
  * - **The current is a stream function's curl.** `stream` is two octaves of
  *   static noise in the planet's frame; the melt runs along its level lines
- *   (`up × ∇stream`), so it swirls in slow uneven gyres, never one global
- *   drift, and never piles everything into one place.
+ *   (`up × ∇stream`), so it swirls in slow uneven gyres rather than one
+ *   global drift. The speed varies; this does not solve mass transport.
  * - **Hot lanes are streamlines.** A lane is a band around two level lines
  *   of the same stream function, switched on in stretches by a static mask:
  *   it runs exactly where the melt runs, and the melt runs faster in it.
@@ -66,7 +66,8 @@ export const LAVA_PIXEL_ANGLE = 0.0012
  * The angle a grid square of the sea spans at most before its patch splits
  * (`TERRAIN_MORPH.y`), and how many squares the vertex relief's footprint
  * counts as one: a scale is whole while it has about thirty squares a
- * wavelength and gone by eight.
+ * wavelength and gone by eight. The angle below is the numeric fallback;
+ * the renderer passes its live terrain split angle to `lavaLift`.
  */
 export const LAVA_GRID_ANGLE = 0.01
 export const LAVA_GRID_FOOTPRINT = 4
@@ -307,17 +308,27 @@ export function lavaSurface(p: Vec3, time: number, footprint: number): LavaSurfa
  * faded out away from the eye and towards a shore (`depth`, the sheet's
  * height over the floor, in radii; negative under dry ground).
  */
-export function lavaLift(p: Vec3, time: number, view: number, depth: number): number {
+export function lavaLift(
+  p: Vec3,
+  time: number,
+  view: number,
+  depth: number,
+  gridAngle = LAVA_GRID_ANGLE,
+): number {
   const near = 1 - smoothstep(0.05, 0.3, view)
   const shore = smoothstep(0, 0.0008, depth)
-  return lavaSurface(p, time, view * LAVA_GRID_ANGLE * LAVA_GRID_FOOTPRINT).height * near * shore
+  return (
+    lavaSurface(p, time, view * Math.max(gridAngle, 1e-6) * LAVA_GRID_FOOTPRINT).height *
+    near *
+    shore
+  )
 }
 
 /**
  * The GLSL of the above. Needs `detailHash`, `detailNoise` and `detailCells`
  * (`NOISE`, detail.ts) declared first. Provides `lavaVelocity(p)` (the
  * current, radii a second), `lavaSurface(p, time, footprint)` (heat, height,
- * crust, lane, as above), `lavaLift(p, time, view, depth)` and
+ * crust, lane, as above), `lavaLift(p, time, view, depth, gridAngle)` and
  * `lavaGlowColour(heat)` (an emissive ramp: black crust, dull red, orange,
  * yellow). No derivatives, so it serves a vertex shader as well.
  */
@@ -427,10 +438,10 @@ export const LAVA_FLOW_GLSL = /* glsl */ `
     float height = clamp(mix(crustHeight, laneHeight, lane) * (1.0 - 0.6 * seam), 0.0, 1.0);
     return vec4(heat, height, crust, lane);
   }
-  float lavaLift(vec3 p, float time, float view, float sheetDepth) {
+  float lavaLift(vec3 p, float time, float view, float sheetDepth, float gridAngle) {
     float near = 1.0 - smoothstep(0.05, 0.3, view);
     float shore = smoothstep(0.0, 0.0008, sheetDepth);
-    return lavaSurface(p, time, view * ${glsl(LAVA_GRID_ANGLE * LAVA_GRID_FOOTPRINT)}).y * near * shore;
+    return lavaSurface(p, time, view * max(gridAngle, 1e-6) * ${glsl(LAVA_GRID_FOOTPRINT)}).y * near * shore;
   }
   // Linear emissive colour for a heat: black crust, a dull red skin,
   // orange melt and a yellow core only where it is hottest.

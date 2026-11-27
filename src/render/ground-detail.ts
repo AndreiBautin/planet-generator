@@ -6,6 +6,7 @@ import { withValleyFog } from './valley-fog'
 import { DETAIL_SEASON, LEAF_SEASON_GLSL } from './leaves'
 import { SEA_RADIUS } from './water'
 import { passThrough, withTerrainMorph } from './detail'
+import { LAVA_FLOW_GLSL, LAVA_PIXEL_ANGLE } from './lava-flow'
 
 /**
  * The ground: grain and bumps, and the pattern of whatever the ground is.
@@ -169,6 +170,10 @@ export function withGroundDetail(
       shader.fragmentShader
     if (molten) {
       shader.fragmentShader = shader.fragmentShader.replace(
+        'void main() {',
+        `${LAVA_FLOW_GLSL}\nvoid main() {`,
+      )
+      shader.fragmentShader = shader.fragmentShader.replace(
         '#include <emissivemap_fragment>',
         /* glsl */ `#include <emissivemap_fragment>
         {
@@ -192,10 +197,17 @@ export function withGroundDetail(
             // sheet across a low slope read as a pale lit hillside at night.
             float crack = 1.0 - smoothstep(0.0, 0.05 + 0.08 * (1.0 - lavaFar), abs(detailNoise(vDetailPosition * 420.0) - 0.5));
             float pool = smoothstep(0.58, 0.75, detailNoise(vDetailPosition * 45.0)) * lava * (0.18 + 0.82 * crack);
-            // Lava running down the channel: a fine noise carried along it.
-            float run = detailNoise(vDetailPosition * 700.0 - vec3(detailTime * 2.5, detailTime * 1.7, -detailTime * 2.1) * 0.0012 * 700.0);
-            float glow = max(channel * lava * (0.7 + run * 0.6), pool) * (0.8 + 0.2 * sin(detailTime * 0.9 + n * 20.0));
-            totalEmissiveRadiance += vec3(1.0, 0.32, 0.04) * glow * 1.6;
+            // Keep the terrain's channels and pools fixed, but let their
+            // exposed melt and cooling crust share the sea's slow material
+            // field. No second global XYZ scroll or synchronized pulse.
+            float moltenDistance = length(vViewPosition);
+            vec3 moltenEye = vViewPosition / max(moltenDistance, 1e-6);
+            float moltenFacing = max(abs(dot(normalize(detailNormalMatrix * normalize(vDetailNormal)), moltenEye)), 0.25);
+            float moltenFoot = moltenDistance * ${LAVA_PIXEL_ANGLE.toFixed(6)} / moltenFacing;
+            vec4 moltenField = lavaSurface(vDetailPosition, detailTime, moltenFoot);
+            float carriedHeat = clamp(moltenField.x * 0.85 + moltenField.w * 0.15, 0.0, 1.0);
+            float glow = clamp(max(channel * lava * (0.4 + carriedHeat * 0.55), pool * (0.25 + carriedHeat * 0.7)), 0.0, 1.0);
+            totalEmissiveRadiance += lavaGlowColour(glow) * 1.6;
             diffuseColor.rgb *= 1.0 - glow * 0.6;
           }
         }`,

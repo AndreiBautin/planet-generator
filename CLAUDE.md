@@ -231,6 +231,14 @@ decision, in the commit message.
   the same decision for all four corners or a faint tail can stretch across
   the screen. Cloud-strength easing uses elapsed `DETAIL_TIME` seconds.
 - **The sky shader only fills the sky**; haze over ground is the fog.
+- **Lava uses `lava-flow.ts`**, injected after `NOISE` and before `main`.
+  Keep the helper derivative-free: both shader stages use it. Its current,
+  moving crust, hot lanes and heat ramp replace the old independent scrolls.
+  Vertex relief uses the existing sheet `depth` and the live terrain split
+  angle (`TERRAIN_MORPH.y`); a fixed grid angle underfilters coarse devices.
+  Fade the bump at the shore too. Analytic pixel footprints keep derivatives
+  out of the height later differentiated for normals. Numeric mirrors test
+  rules; they do not compile GLSL or guarantee float32 pixel agreement.
 - **Tone mapping is AgX at exposure 1.15 with a mild grade.** Judge exposure
   at a low sun over sand or snow. No film grain: a fixed per-pixel hash
   reads as noise on a moving picture.

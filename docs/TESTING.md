@@ -215,6 +215,29 @@ Rain has no ground-contact splash or accumulation, no depth-buffer soft
 intersection, and no new lighting model. Drops are scene-anchored rather
 than carried with planet rotation; snow retains its camera-local volume.
 
+### Lava transport and relief (2026-11-27)
+
+`lava-flow.test.ts` checks tangent, bounded and spatially uneven current;
+hot-lane alignment and speed; material heat/crust/height bounds; filtered
+mean heat; continuous local renewal and staggered phase; close-up motion
+versus quiet orbital detail; and bounded, shore-faded, mesh-filtered lift.
+The renderer supplies the live terrain split angle, with a regression check
+that different quality settings actually change the relief filtering.
+Tuning constants are emitted into GLSL and formulas have numeric mirrors.
+GPU float32 evaluation, shader compilation, convincing colours/motion and
+phone cost require separate native-renderer acceptance; the numeric tests
+do not assert shader source strings or stand in for those checks.
+
+This is prescribed material transport, with static hot lanes and two local
+flow-mapped reads. The crust subtly morphs when a read renews; it is not a
+mass/heat-conserving fluid solver. Land channel masks stay fixed, pixel
+footprints use an approximate 1.2 mrad angle, and no cooling history or new
+solid terrain accumulates. The existing shoreline geometry remains the
+authority; relief is capped by `LAVA_PLATE_HEIGHT` and vanishes at nonpositive
+sheet depth. Useful native shots on volcanic `h999999` are
+`g,-60,60,0,4,13,-11` over open melt and `g,-60,-30,90,4,13,-11` near a shore,
+plus orbit and a temperate/frozen regression view.
+
 ### Inland shore containment (2026-11-27)
 
 `patches/patch-data.test.ts` samples an actual downhill dry bank beside

@@ -51,6 +51,16 @@ Its constants are inserted into the GPU shader; the shader draws 3200 soft
 ribbons in one mesh. Frozen worlds instead show the retained flake geometry.
 This is a bounded local weather effect, without a terrain-contact simulation.
 
+A molten sea follows `water-sheet.ts` through `scene.ts`'s `terrainFor` into
+`withLavaDetail` in `lava-detail.ts`. `lava-flow.ts` supplies the tangent current,
+fixed hot lanes and locally flow-mapped crust/heat. Its derivative-free GLSL
+is inserted after the common noise functions in both shader stages. Vertices
+take bounded lift, filtered by the live terrain split angle and the sheet's
+depth over its floor; the fragment reads the same field at a pixel footprint
+for normals, crust roughness and the heat-to-emission ramp. The molten branch
+of `ground-detail.ts` keeps the land's channel and pool masks and reads this
+heat field instead of running a separate world-axis texture scroll.
+
 `main.ts` is long for the same reason: it is the one place that holds the
 seed, the dials, the system's home and the planet on screen, and most of
 its length is panels (atlas, map, system, postcard) whose handlers change

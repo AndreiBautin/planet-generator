@@ -255,6 +255,13 @@ describe('the lava surface', () => {
 })
 
 describe('the lava relief', () => {
+  it('filters for the actual terrain quality instead of a fixed grid angle', () => {
+    const changes = sphere(300).map((p) =>
+      Math.abs(lavaLift(p, 4, 0.1, 0.002, 0.006) - lavaLift(p, 4, 0.1, 0.002, 0.014)),
+    )
+    expect(Math.max(...changes)).toBeGreaterThan(0.01)
+  })
+
   it('never lifts past one plate height, and not at a shore or far off', () => {
     for (const [i, p] of sphere(600).entries()) {
       const lift = lavaLift(p, i * 0.37, 0.004 + (i % 7) * 0.01, 0.002)

@@ -3215,3 +3215,23 @@ now copies the exact URL and confirms it with the existing toast; if clipboard
 access fails, it points to the address bar. It never launches the system picker.
 Regression tests cover available native Share, denied clipboard and missing
 clipboard. Picture, clip and postcard file-sharing behavior is unchanged.
+
+## Coherent slow lava transport (2026-11-27)
+
+The molten surface looked like a conveyor belt: crust moved at a constant
+0.006 radii/s, seam texture moved four times faster, a sawtooth surge repeated
+every four seconds, and orbital rivers slid along a different world axis.
+`lava-flow.ts` replaces these with an uneven tangent current, fixed hot lanes
+along stream levels and crust/rafts/folds carried through them. Nominal speed
+is 0.00012 radii/s, capped at 0.0005. Renewal is staggered across the surface;
+one shared heat/crust field drives the dark basalt and red/orange/yellow melt.
+The global sine heave and independent scrolling layers are removed.
+
+Claude implemented and verified the owned sea field; Grok independently
+reviewed the baseline and frozen implementation. Codex connected land-channel
+heat to the same field, bound vertex filtering to the actual terrain quality,
+and applied the shoreline depth fade to the bump as well as the lift. Existing
+sheet attributes are reused. Generation, seed worlds, terrain topology, water,
+ice, rain and controls remain intact; no assets, dependencies or samplers were
+added. TESTING distinguishes the numeric gate from native GPU acceptance and
+documents local pattern renewal and the absence of a fluid/cooling-history solve.
