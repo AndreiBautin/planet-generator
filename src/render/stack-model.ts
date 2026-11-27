@@ -47,7 +47,8 @@ const STRATA: readonly Stratum[] = [
 export function coastalStackGeometry(): THREE.BufferGeometry {
   const positions: number[] = []
   const tri = (a: Vec3, b: Vec3, c: Vec3): void => {
-    positions.push(...a, ...b, ...c)
+    // Counter-clockwise seen from outside: the rock material draws front faces only.
+    positions.push(...a, ...c, ...b)
   }
 
   const rings = STRATA.map((stratum) => ({
@@ -83,6 +84,14 @@ export function coastalStackGeometry(): THREE.BufferGeometry {
   for (let side = 0; side < SIDES; side += 1) {
     const next = (side + 1) % SIDES
     tri(centre, top[side] ?? centre, top[next] ?? centre)
+  }
+  // Closed underneath too: the arch lays this mesh across its feet, and
+  // from below an open foot would show the sky through the span.
+  const foot = rings[0]?.low ?? []
+  const footMiddle = mean(foot)
+  for (let side = 0; side < SIDES; side += 1) {
+    const next = (side + 1) % SIDES
+    tri(footMiddle, foot[next] ?? footMiddle, foot[side] ?? footMiddle)
   }
 
   const geometry = new THREE.BufferGeometry()

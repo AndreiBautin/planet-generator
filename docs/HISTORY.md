@@ -2856,3 +2856,38 @@ world.
   the herd viewpoint now asks for an empty hillside.
 - `scenery.test.ts` goes through the real adapter both ways. Not seen on
   screen in this pass.
+
+## Integrating the palms and stacks; oases off the cliffs (2026-11-27)
+
+Grok's sculpted palm and bedded stack (`palm-model.ts`, `stack-model.ts`,
+e253e3e) taken in whole, with three corrections found in integration.
+
+- **The stack was wound inside out**: 475 of 483 normals pointed in and its
+  crown faced down. The rock material draws front faces only, so a stack
+  would have shown the inside of its far wall. `tri` now winds
+  counter-clockwise from outside; `stack-model.test.ts` checks the signed
+  volume, the walls' normals and that the stacks' real material is
+  one-sided — it fails on the old order.
+- **Closed underneath**: the old cylinder had a base and the new mesh did
+  not. Stacks bury their foot in the sea bed, but the arch lays the same
+  mesh across its feet with that open face down, so the sky would have
+  shown through the span from below. Seven triangles: 168 in all, under the budget of 280.
+  The arch's bounds are otherwise as before (feet 0.0008 apart, lintel
+  about ±0.0013), so its ends still run into the legs.
+- **Oases on cliffs**: native acceptance at
+  `aaangxg&shot=g,-38.174,126.462,90,4.0,13.00,-11` saw an oasis (cell 116)
+  with its green bank standing up a cliff face and its pool hanging off it.
+  Generation places an oasis in any desert cell; on that world half lie on
+  ground steeper than 0.79 under their pool, and this one measured 2 under
+  the pool and 1.16 across the bank. `oasisGround` (`deserts.ts`) measures
+  `groundRadiusAt` at 24 points under the pool and the bank's 64; one
+  steeper than `POOL_TILT` 0.2 under the pool or `BANK_SLOPE` 0.3 across the
+  bank is not found by `NearCells`, so it takes no slot and nothing of it
+  is built. About one in twelve of `aaangxg`'s oases are kept. `oasisIn`
+  and the ground are untouched. `deserts.test.ts` draws `Deserts` over the
+  real terrain: nothing within the cliff oasis's bank, and the flat one
+  (cell 11190, 16.530, 83.402) drawn with its pool at its middle and every
+  palm's foot just into the sand. It fails without the check.
+- For native acceptance: `?seed=aaangxg&shot=g,16.530,82.982,90,4.0,13.00,-11`
+  looks east at the flat oasis from the same distance as the failed view.
+  Not looked at on screen in this pass.

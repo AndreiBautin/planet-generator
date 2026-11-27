@@ -136,6 +136,42 @@ describe('coastalStackGeometry', () => {
     expect(maxRadial).toBeLessThan(1.25)
   })
 
+  it('faces outward, since the rock material draws front faces only', () => {
+    // Signed volume from the winding alone: positive when every face turns out.
+    let volume = 0
+    let walls = 0
+    let outward = 0
+    const normal = geometry.getAttribute('normal')
+    for (let k = 0; k < position.count; k += 3) {
+      const a = new THREE.Vector3().fromBufferAttribute(position, k)
+      const b = new THREE.Vector3().fromBufferAttribute(position, k + 1)
+      const c = new THREE.Vector3().fromBufferAttribute(position, k + 2)
+      volume += a.dot(new THREE.Vector3().crossVectors(b, c)) / 6
+      const n = new THREE.Vector3().fromBufferAttribute(normal, k)
+      if (Math.abs(n.y) > 0.5) continue
+      walls += 1
+      const centre = a.add(b).add(c).divideScalar(3)
+      if (n.x * centre.x + n.z * centre.z > 0) outward += 1
+    }
+    expect(volume).toBeGreaterThan(0.3)
+    // Closed below as above: a face turned down at the foot, for the arch's underside.
+    let under = 0
+    for (let k = 0; k < position.count; k += 3) {
+      const n = new THREE.Vector3().fromBufferAttribute(normal, k)
+      if (position.getY(k) === 0 && position.getY(k + 1) === 0 && position.getY(k + 2) === 0)
+        if (n.y < -0.99) under += 1
+    }
+    expect(under).toBe(7)
+    expect(walls).toBeGreaterThan(40)
+    expect(outward / walls).toBeGreaterThan(0.95)
+    // And the stacks really are drawn one-sided.
+    const stacks = new CoastRocks().group.children.find((child) => child.name === 'sea stacks')
+    if (!(stacks instanceof THREE.InstancedMesh)) throw new Error('stacks missing')
+    const material: unknown = stacks.material
+    if (!(material instanceof THREE.Material)) throw new Error('one material')
+    expect(material.side).toBe(THREE.FrontSide)
+  })
+
   it('is the mesh the sea stacks instance', () => {
     const rocks = new CoastRocks()
     const stacks = rocks.group.children.find((child) => child.name === 'sea stacks')

@@ -57,6 +57,21 @@ const WAY = 64
  */
 const FEEL = 0.0003
 const ROUGHEST = 0.0006
+/**
+ * How steep the ground may be under an oasis, rise over run in radii, for
+ * it to be drawn: under the pool, which is a flat disc at the height of its
+ * middle, and across the whole green bank and its palms. Generation puts
+ * an oasis in any desert cell, and on a world of high relief most fall on
+ * slopes (`aaangxg`: half steeper than 0.79 under the pool) — one across a
+ * cliff drew its bank as a strip standing up the face and its pool hanging
+ * off it. Such a one is not drawn; the generation that placed it is not
+ * touched. 0.2 under the pool leaves its rim within a fifth of its radius
+ * of the water, which the bank's lift and the sand rising over its edge hide.
+ */
+const POOL_TILT = 0.2
+const BANK_SLOPE = 0.3
+/** The bank reaches this many pool radii out, its palms inside it. */
+const BANK = 2.4
 
 interface Placed {
   at: Vec3
@@ -97,7 +112,11 @@ export class Deserts {
   )
   private readonly nearOases = new NearCells<Oasis>(
     MOST_OASES,
-    (cell) => (this.world === undefined ? undefined : oasisIn(this.world, cell)),
+    (cell) => {
+      if (this.world === undefined) return undefined
+      const oasis = oasisIn(this.world, cell)
+      return oasis !== undefined && oasisFits(this.world, oasis) ? oasis : undefined
+    },
     (slot, _cell, oasis) => {
       this.buildOasis(slot, oasis)
     },
@@ -337,7 +356,7 @@ export class Deserts {
             ? oasis.at
             : around(
                 oasis.at,
-                (oasis.pool * 2.4 * ring) / GREEN_RINGS,
+                (oasis.pool * BANK * ring) / GREEN_RINGS,
                 (round / GREEN_ROUND) * Math.PI * 2,
               )
         const lift = groundRadiusAt(world, point) + 0.00006
@@ -426,6 +445,37 @@ export class Deserts {
       seed: caravan.seed,
     }
   }
+}
+
+/** How steep the ground is under an oasis: under its pool, and across its bank, each rise over run. */
+export function oasisGround(world: Planet, oasis: Oasis): { pool: number; bank: number } {
+  const middle = groundRadiusAt(world, oasis.at)
+  let pool = 0
+  for (const out of [0.5, 1])
+    for (let k = 0; k < 12; k += 1) {
+      const r = groundRadiusAt(world, around(oasis.at, oasis.pool * out, (k / 12) * Math.PI * 2))
+      pool = Math.max(pool, Math.abs(r - middle) / (oasis.pool * out))
+    }
+  let lowest = middle
+  let highest = middle
+  for (let ring = 1; ring <= GREEN_RINGS; ring += 1)
+    for (let k = 0; k < GREEN_ROUND; k += 1) {
+      const at = around(
+        oasis.at,
+        (oasis.pool * BANK * ring) / GREEN_RINGS,
+        (k / GREEN_ROUND) * Math.PI * 2,
+      )
+      const r = groundRadiusAt(world, at)
+      lowest = Math.min(lowest, r)
+      highest = Math.max(highest, r)
+    }
+  return { pool, bank: (highest - lowest) / (2 * BANK * oasis.pool) }
+}
+
+/** Whether an oasis is on ground gentle enough to be drawn (`POOL_TILT`, `BANK_SLOPE`). */
+export function oasisFits(world: Planet, oasis: Oasis): boolean {
+  const ground = oasisGround(world, oasis)
+  return ground.pool <= POOL_TILT && ground.bank <= BANK_SLOPE
 }
 
 /** The point `distance` along a caravan's way. */

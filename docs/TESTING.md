@@ -92,6 +92,13 @@ compile); with `wildlife` on it makes and adds all three, so the off case is
 not vacuous; and generation still places herds, flocks and schools. Nothing
 here renders a frame: that no animal is seen is not checked on screen.
 
+`render/deserts.test.ts` draws the deserts over real terrain (`aaangxg`): an
+oasis the native view found across a cliff is measured steep and nothing of it
+is drawn, a flat one is drawn with its pool level at its middle and its palms'
+feet just into the sand, and every oasis kept passes the slope limits.
+`render/stack-model.test.ts` checks the stack is wound outward and closed
+below, since its material is one-sided and the arch lays it across its feet.
+
 Tree geometry checks cover bounds, triangle budgets, matching morph attributes,
 material tags, outward trunk faces and per-patch GPU attribute ownership. They
 cannot establish whether foliage looks convincing, whether LOD transitions are

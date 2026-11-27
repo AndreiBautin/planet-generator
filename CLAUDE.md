@@ -135,6 +135,9 @@ decision, in the commit message.
   aircraft, caravans, city lights, settlement glow, fields, clearings or map
   towns. The generation still places them; the renderer does not compose
   them, and does not ask a worker for them.
+- **An oasis is drawn only on gentle ground** (`oasisFits`, deserts.ts):
+  a flat pool and draped bank on a cliff stood up the face. Measure the
+  drawn ground (`groundRadiusAt`); do not move or flatten the generation.
 - **Nothing roams** (`SCENERY.wildlife` false): `composeWildlife`
   (`render/wildlife.ts`) makes no birds, herds or fish, so none is added,
   updated or warmed. Their generation and pins stay. Kelp, reefs, marine
