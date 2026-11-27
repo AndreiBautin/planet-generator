@@ -218,6 +218,109 @@ describe('the lava surface', () => {
     expect(still).toBeGreaterThan(against)
   })
 
+  // Patches off the hot lanes (a lane is a fixed streamline channel), at
+  // several phases of the renewal.
+  const cruisePatches: Vec3[] = [
+    [0.31, 0.62, 0.72],
+    [-0.8, 0.2, 0.55],
+    [0.9, 0.1, -0.4],
+    [-0.4, 0.5, -0.76],
+    [0.1, -0.95, -0.3],
+  ]
+  const cruiseTimes = [3.2, 11.7, 25.4, 40.1]
+  const rms = (a: readonly number[], b: readonly number[]): number =>
+    Math.sqrt(mean(a.map((x, i) => (x - (b[i] ?? 0)) ** 2)))
+  /** A patch's points that are not renewing (one read alone) from `t` to `t + dt`. */
+  const cruising = (patch: Vec3[], t: number, dt: number, fp: number): Vec3[] =>
+    patch.filter((p) => {
+      for (let k = 0; k <= dt; k += 2) if (lavaSurface(p, t + k, fp).blend > 0) return false
+      return true
+    })
+  const carriedBy = (p: Vec3, dt: number): Vec3 => {
+    const v = lavaCurrent(p).velocity
+    return normal([p[0] + v[0] * dt, p[1] + v[1] * dt, p[2] + v[2] * dt])
+  }
+
+  it('cruises with the current for 8 and 16 seconds between renewals', () => {
+    let cases = 0
+    for (const dt of [8, 16]) {
+      for (const centre of cruisePatches) {
+        for (const t of cruiseTimes) {
+          const patch = cruising(square(centre, 24, 0.0004), t, dt, 0)
+          if (patch.length < 300) continue
+          const before = patch.map((p) => lavaSurface(p, t, 0).height)
+          const carried = correlation(
+            before,
+            patch.map((p) => lavaSurface(carriedBy(p, dt), t + dt, 0).height),
+          )
+          const still = correlation(
+            before,
+            patch.map((p) => lavaSurface(p, t + dt, 0).height),
+          )
+          // A read that rides the current for its whole life: no rewind,
+          // so a long gap is carried as well as a short one.
+          expect(carried).toBeGreaterThan(0.85)
+          expect(carried).toBeGreaterThan(still)
+          cases += 1
+        }
+      }
+    }
+    expect(cases).toBeGreaterThanOrEqual(10)
+  })
+
+  it('carries the coarse crust, not only the cracks', () => {
+    // Far enough that cracks and ropes are averaged away: what is left is
+    // the skin of rafts and islands, which must ride the current too.
+    const fp = 0.001
+    let cases = 0
+    for (const dt of [8, 16]) {
+      for (const centre of cruisePatches) {
+        for (const t of cruiseTimes) {
+          const patch = cruising(square(centre, 24, 0.0006), t, dt, fp)
+          if (patch.length < 300) continue
+          const before = patch.map((p) => lavaSurface(p, t, fp).crust)
+          const still = rms(
+            before,
+            patch.map((p) => lavaSurface(p, t + dt, fp).crust),
+          )
+          if (still < 1e-4) continue // all shut crust: nothing to see move
+          const carried = rms(
+            before,
+            patch.map((p) => lavaSurface(carriedBy(p, dt), t + dt, fp).crust),
+          )
+          expect(carried).toBeLessThan(still * 0.5)
+          cases += 1
+        }
+      }
+    }
+    expect(cases).toBeGreaterThanOrEqual(4)
+  })
+
+  it('renews once a cycle in a short handoff, and not back to the same crust', () => {
+    for (const p of sphere(200)) {
+      let quiet = 0
+      let drops = 0
+      let last = lavaSurface(p, 0, 0.05).blend
+      const steps = LAVA_CYCLE * 4
+      for (let k = 1; k <= steps; k += 1) {
+        const blend = lavaSurface(p, k / 4, 0.05).blend
+        if (blend === 0) quiet += 1
+        if (blend < last - 1e-9) drops += 1
+        last = blend
+      }
+      // Most of the cycle one read alone is shown; the next fades in, then
+      // takes over at once (its weight drops to nought, unseen) a single time.
+      expect(quiet / steps).toBeGreaterThan(0.55)
+      expect(quiet / steps).toBeLessThan(0.75)
+      expect(drops).toBe(1)
+    }
+    const patch = square([0.31, 0.62, 0.72], 24, 0.0006)
+    const change = patch.map((p) =>
+      Math.abs(lavaSurface(p, 1, 0.001).crust - lavaSurface(p, 1 + LAVA_CYCLE, 0.001).crust),
+    )
+    expect(Math.max(...change)).toBeGreaterThan(0.01)
+  })
+
   it('changes smoothly from frame to frame through a whole cycle', () => {
     const points = sphere(150)
     const frame = 1 / 30
