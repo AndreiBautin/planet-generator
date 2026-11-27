@@ -97,40 +97,48 @@ describe('tree models', () => {
 
   it('stays inside the near budget and the old silhouette, and keeps the far lathe at 60', () => {
     expect(trianglesOf(near)).toBeLessThanOrEqual(360)
-    expect(trianglesOf(near)).toBeGreaterThan(200)
+    expect(trianglesOf(near)).toBeGreaterThan(300)
     setTreeDetail(mesh, false)
-    expect(trianglesOf(mesh.geometry)).toBe(60)
+    const far = mesh.geometry
+    expect(trianglesOf(far)).toBe(60)
     const nearFine = near.getAttribute('treeFine')
-    const farFine = mesh.geometry.getAttribute('treeFine')
+    const farFine = far.getAttribute('treeFine')
     if (!(nearFine instanceof THREE.InterleavedBufferAttribute)) throw new Error('treeFine')
     if (!(farFine instanceof THREE.InterleavedBufferAttribute)) throw new Error('treeFine')
     expect(farFine.data).toBe(nearFine.data)
     setTreeDetail(mesh, true)
     expect(mesh.geometry).toBe(near)
-    let maxY = 0
-    let maxRadius = 0
-    for (const attribute of [position, broadleaf]) {
-      for (let k = 0; k < attribute.count; k += 1) {
-        expect(Number.isFinite(attribute.getX(k) + attribute.getY(k) + attribute.getZ(k))).toBe(
-          true,
-        )
-        maxY = Math.max(maxY, attribute.getY(k))
-        maxRadius = Math.max(maxRadius, Math.hypot(attribute.getX(k), attribute.getZ(k)))
+    // Each kind inside its own old bounds: the canopy floor (TREE_TOP) is set by them.
+    const bounds = [
+      { shape: position, height: 1.05, reach: 0.36 },
+      { shape: broadleaf, height: 0.98, reach: 0.43 },
+    ]
+    for (const { shape, height, reach } of bounds) {
+      let maxY = 0
+      let maxRadius = 0
+      for (let k = 0; k < shape.count; k += 1) {
+        expect(Number.isFinite(shape.getX(k) + shape.getY(k) + shape.getZ(k))).toBe(true)
+        maxY = Math.max(maxY, shape.getY(k))
+        maxRadius = Math.max(maxRadius, Math.hypot(shape.getX(k), shape.getZ(k)))
       }
+      expect(maxY).toBeLessThanOrEqual(height)
+      expect(maxY).toBeGreaterThan(height - 0.12)
+      expect(maxRadius).toBeLessThanOrEqual(reach)
+      expect(maxRadius).toBeGreaterThan(reach - 0.06)
     }
-    expect(maxY).toBeLessThanOrEqual(1.05)
-    expect(maxY).toBeGreaterThan(0.9)
-    expect(maxRadius).toBeLessThanOrEqual(0.45)
-    expect(maxRadius).toBeGreaterThan(0.3)
     expect(position.count).toBe(broadleaf.count)
     expect(normal.count).toBe(position.count)
+    // The near and far models carry the same attributes, or the one not
+    // drawn last reads whatever its missing attribute was left at.
     const names = Object.keys(near.attributes).sort()
+    expect(Object.keys(far.attributes).sort()).toEqual(names)
     expect(names).toEqual([
       'broadleaf',
       'broadleafNormal',
       'color',
       'normal',
       'position',
+      'treeBough',
       'treeCoarse',
       'treeFate',
       'treeFine',
@@ -140,40 +148,132 @@ describe('tree models', () => {
     ])
   })
 
-  it('splits bark from leaf, tapers the trunk, and leaves sky between foliage masses', () => {
+  it('splits bark from leaf, shades leaf in grey only, and tapers the trunk', () => {
     let bark = 0
     let leaf = 0
     let lowBark = 0
     let highBark = 0
-    const bins = new Array<number>(12).fill(0)
     for (let k = 0; k < color.count; k += 1) {
       const green = color.getY(k)
-      expect(green < 0.3 || green > 0.9).toBe(true)
+      // The shader reads leaf as green at or over a half: well clear of it either way.
+      expect(green < 0.3 || green >= 0.65).toBe(true)
       const y = position.getY(k)
       const radius = Math.hypot(position.getX(k), position.getZ(k))
       if (green < 0.5) {
         bark += 1
         if (y < 0.1) lowBark = Math.max(lowBark, radius)
-        if (y > 0.9) highBark = Math.max(highBark, radius)
+        if (y > 0.6) highBark = Math.max(highBark, radius)
       } else {
         leaf += 1
-        if (radius > 0.18 && y > 0.32 && y < 0.58) {
-          const bin =
-            Math.floor(
-              ((Math.atan2(position.getZ(k), position.getX(k)) + Math.PI) / (Math.PI * 2)) *
-                bins.length,
-            ) % bins.length
-          bins[bin] = (bins[bin] ?? 0) + 1
-        }
+        // A leaf's colour shades the tint and never shifts its hue.
+        expect(color.getX(k)).toBe(green)
+        expect(color.getZ(k)).toBe(green)
       }
     }
     expect(bark).toBeGreaterThan(0)
-    expect(leaf).toBeGreaterThan(bark)
+    expect(leaf).toBeGreaterThan(bark * 4)
     expect(lowBark).toBeGreaterThan(highBark * 2)
-    // Four masses around the lower crown do not fill every sector.
-    expect(bins.filter((count) => count === 0).length).toBeGreaterThan(1)
-    // A mass is a cluster of vertices, not a single twig sample.
-    expect(Math.max(...bins)).toBeGreaterThan(3)
+  })
+
+  it('winds every mass outward, for both kinds', () => {
+    // Each connected piece (trunk, crown, every bough) faces away from its
+    // own middle over most of its area: a piece wound inside out shows
+    // its back faces, which are culled, and is not drawn.
+    const index = near.getIndex()
+    if (index === null) throw new Error('near tree is indexed')
+    const parent = Array.from({ length: position.count }, (_, k) => k)
+    const root = (k: number): number => {
+      let r = k
+      while (parent[r] !== r) r = parent[r] ?? r
+      return r
+    }
+    for (let t = 0; t < index.count; t += 3) {
+      const a = root(index.getX(t))
+      parent[root(index.getX(t + 1))] = a
+      parent[root(index.getX(t + 2))] = a
+    }
+    const pieces = new Set(Array.from({ length: position.count }, (_, k) => root(k)))
+    // A trunk, a crown and fifteen boughs.
+    expect(pieces.size).toBe(17)
+    for (const shape of [position, broadleaf]) {
+      const middle = new Map<number, THREE.Vector3>()
+      const count = new Map<number, number>()
+      for (let k = 0; k < shape.count; k += 1) {
+        const r = root(k)
+        middle.set(
+          r,
+          (middle.get(r) ?? new THREE.Vector3()).add(
+            new THREE.Vector3().fromBufferAttribute(shape, k),
+          ),
+        )
+        count.set(r, (count.get(r) ?? 0) + 1)
+      }
+      for (const [r, sum] of middle) sum.divideScalar(count.get(r) ?? 1)
+      const facing = new Map<number, { out: number; all: number }>()
+      const [p, q, s] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
+      for (let t = 0; t < index.count; t += 3) {
+        p.fromBufferAttribute(shape, index.getX(t))
+        q.fromBufferAttribute(shape, index.getX(t + 1))
+        s.fromBufferAttribute(shape, index.getX(t + 2))
+        const centre = new THREE.Vector3().add(p).add(q).add(s).divideScalar(3)
+        const face = new THREE.Vector3()
+          .subVectors(q, p)
+          .cross(new THREE.Vector3().subVectors(s, p))
+        const r = root(index.getX(t))
+        const away = centre.sub(middle.get(r) ?? centre)
+        const area = face.length()
+        const seen = facing.get(r) ?? { out: 0, all: 0 }
+        seen.all += area
+        if (face.dot(away) > 0) seen.out += area
+        facing.set(r, seen)
+      }
+      // The tapering trunk scores lowest (0.86: its root faces up, below its
+      // middle); a piece wound inside out scores the rest, under 0.2.
+      for (const { out, all } of facing.values()) expect(out / all).toBeGreaterThan(0.75)
+    }
+  })
+
+  it('is no propeller: its boughs repeat under no turn about the trunk', () => {
+    // The tip of each bough, by its number: turned by a half, a third, a
+    // quarter, a fifth or a sixth, the boughs must not land on each other,
+    // as four sprays a tier did.
+    const bough = near.getAttribute('treeBough')
+    const tips = new Map<number, THREE.Vector3>()
+    for (let k = 0; k < position.count; k += 1) {
+      const id = bough.getY(k)
+      if (id < 0) continue
+      const here = new THREE.Vector3().fromBufferAttribute(position, k)
+      const far = tips.get(id)
+      if (far === undefined || Math.hypot(here.x, here.z) > Math.hypot(far.x, far.z))
+        tips.set(id, here)
+    }
+    expect(tips.size).toBe(15)
+    const all = [...tips.values()]
+    const azimuths = all.map((tip) => Math.atan2(tip.z, tip.x))
+    const apart = (a: number, b: number): number =>
+      Math.abs(((((a - b) % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2)) - Math.PI)
+    for (const n of [2, 3, 4, 5, 6]) {
+      const turn = (Math.PI * 2) / n
+      const missed = azimuths.map((a) => Math.min(...azimuths.map((b) => apart(a + turn, b))))
+      // On average a turned bough lands at least 4 degrees from any other:
+      // the golden turn here gives 8 or more, four sprays a tier gave 0.
+      expect(missed.reduce((x, y) => x + y, 0) / missed.length).toBeGreaterThan((4 * Math.PI) / 180)
+    }
+    // And no two boughs are one length.
+    const lengths = new Set(all.map((tip) => Math.hypot(tip.x, tip.z).toFixed(3)))
+    expect(lengths.size).toBe(15)
+  })
+
+  it('takes only a little of the far lathe’s ragging, and the far lathe all of it', () => {
+    const bough = near.getAttribute('treeBough')
+    for (let k = 0; k < bough.count; k += 1) expect(bough.getX(k)).toBeLessThanOrEqual(0.3 + 1e-6)
+    setTreeDetail(mesh, false)
+    const far = mesh.geometry.getAttribute('treeBough')
+    for (let k = 0; k < far.count; k += 1) {
+      expect(far.getX(k)).toBe(1)
+      expect(far.getY(k)).toBeLessThan(0)
+    }
+    setTreeDetail(mesh, true)
   })
 
   it('winds the trunk outward', () => {

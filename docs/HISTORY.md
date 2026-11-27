@@ -19,6 +19,37 @@ That still needs a native look.
 
 Houses were left as they were.
 
+### Fuller crowns, and the ragging tempered (integration)
+
+Seen natively, the draft's crowns read as four cigar-shaped lobes a tier
+on a bare pole, the same in every tree, and the vertex shader's ragging
+(built for the smooth lathe) made the sculpted facets harsh. On Grok's
+foundation (its per-patch attribute ownership and kind-blended crown
+height kept):
+
+- **The model** (`nearTree`, 358 triangles): a six-sided trunk flared at
+  the root (36), a crown's mass (52, a slim spire or a dome) so no tree is
+  a pole with sprays, and fifteen four-sided boughs (270) turned by the
+  golden angle, each with its own length, droop, thickness and spin. The
+  conifer's shorten up the stem and arch out and down; the broadleaf's fan
+  over the dome. Bounds are each kind's old ones: conifer 1.05 by 0.36,
+  broadleaf 0.98 by 0.43.
+- **`treeBough`** (a new vertex attribute on both models, the tree
+  shader's twelfth): x is how much of the per-tree ragging a vertex takes
+  (0.3 near, 1 on the far lathe, which looks as it did), y the bough's
+  number. Each tree sizes every bough its own way and draws about one in
+  six back into the crown, so no two trees have the same boughs. It is in
+  `TREE_PLACE`, so the shadow caster agrees.
+- **Depth in the model**: leaf vertices are grey, darker in the crown's
+  mass than at a bough's tip. Nothing in the scene was brightened.
+- Tests, through the meshes `forestFor` makes: each kind in its own old
+  bounds; near and far carry the same attributes; leaf grey and clear of
+  the bark threshold; all seventeen pieces wound outward for both kinds;
+  no turn of a half to a sixth maps the boughs onto themselves (the draft's
+  layout fails it); the near model's ragging weight at most 0.3, the
+  far's 1. **None of this shows the trees look right**: not seen on screen
+  in this pass.
+
 ## 2026-11-26 — Portfolio return
 
 The HUD's Portfolio link returns in the same tab to the TERRA project scene

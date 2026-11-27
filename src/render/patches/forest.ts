@@ -47,15 +47,14 @@ const LEAF = new THREE.Color(1, 1, 1)
  * `broadleaf` the broadleaf, and an instance picks a kind. One draw a
  * patch, where two meshes were half the frame's draw calls on a phone.
  *
- * The near tree is not a lathe. A tapered trunk stands clear, then
- * separated whorls of boughs with open air between them, and small clumps
- * only at the tips. The broadleaf uses the same triangles as limbs into a
- * crown, still with gaps, not a turned blob. Both stay inside the old
- * normalised silhouette (conifer radius 0.36 and height 1.05, broadleaf
- * 0.43 and 0.98) so the canopy floor still clears them. At most 360
- * triangles. Bark is the dark vertex colour, leaf the white one.
+ * The near tree is not a lathe but a trunk, a crown's mass and boughs
+ * round it (`nearTree`), inside the old normalised silhouette (conifer
+ * radius 0.36 and height 1.05, broadleaf 0.43 and 0.98) so the canopy
+ * floor still clears them, and at most 360 triangles. Bark is the dark
+ * vertex colour, leaf a grey that only shades the tint.
  *
- * The far model below is still the five-sided lathe, 60 triangles.
+ * The far model below is still the five-sided lathe, 60 triangles, from
+ * these outlines.
  */
 const CONIFER: readonly (readonly [number, number])[] = [
   [0.05, 0],
@@ -94,7 +93,6 @@ const sub3 = (a: Triple, b: Triple): [number, number, number] => [
   a[1] - b[1],
   a[2] - b[2],
 ]
-const dot3 = (a: Triple, b: Triple): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 const cross3 = (a: Triple, b: Triple): [number, number, number] => [
   a[1] * b[2] - a[2] * b[1],
   a[2] * b[0] - a[0] * b[2],
@@ -121,226 +119,235 @@ type TreeDraft = {
   conifer: number[]
   broadleaf: number[]
   color: number[]
+  bough: number[]
   index: number[]
 }
 
-function addVertex(draft: TreeDraft, conifer: Triple, broadleaf: Triple, bark: boolean): number {
+/**
+ * What a vertex is: bark, or leaf with its own shade (the inner leaves of
+ * a crown darker than its tips — the crown's depth, in the model, so no
+ * light is turned up to find it); how much of the per-tree ragging in
+ * `TREE_PLACE` it takes (`treeBough.x`); and which bough it is on
+ * (`treeBough.y`, negative for none), so each tree sizes its boughs its
+ * own way.
+ */
+type Part = { readonly shade: number | 'bark'; readonly rag: number; readonly bough: number }
+
+function addVertex(draft: TreeDraft, conifer: Triple, broadleaf: Triple, part: Part): number {
   const at = draft.conifer.length / 3
   draft.conifer.push(conifer[0], conifer[1], conifer[2])
   draft.broadleaf.push(broadleaf[0], broadleaf[1], broadleaf[2])
-  const tint = bark ? TRUNK : LEAF
-  draft.color.push(tint.r, tint.g, tint.b)
+  if (part.shade === 'bark') draft.color.push(TRUNK.r, TRUNK.g, TRUNK.b)
+  else draft.color.push(part.shade, part.shade, part.shade)
+  draft.bough.push(part.rag, part.bough)
   return at
 }
 
-const at3 = (values: readonly number[], index: number): Triple => [
-  values[index * 3] ?? 0,
-  values[index * 3 + 1] ?? 0,
-  values[index * 3 + 2] ?? 0,
-]
+/** A centreline, ring by ring: where it runs and how thick it is there. */
+type Line = readonly (readonly [Triple, number])[]
 
-/** True when triangle i-j-k faces away from `from`. */
-function facesOut(draft: TreeDraft, i: number, j: number, k: number, from: Triple): boolean {
-  const pa = at3(draft.conifer, i)
-  const pb = at3(draft.conifer, j)
-  const pc = at3(draft.conifer, k)
-  const mid: Triple = [
-    (pa[0] + pb[0] + pc[0]) / 3,
-    (pa[1] + pb[1] + pc[1]) / 3,
-    (pa[2] + pb[2] + pc[2]) / 3,
+type Frame = { readonly side: Triple; readonly bin: Triple }
+
+const frameAlong = (line: Line): Frame => {
+  const first = line[0]?.[0] ?? [0, 0, 0]
+  const last = line[line.length - 1]?.[0] ?? [0, 1, 0]
+  return frameOf(norm3(sub3(last, first)))
+}
+
+const spokeOf = (frame: Frame, angle: number): Triple => {
+  const c = Math.cos(angle)
+  const s = Math.sin(angle)
+  return [
+    frame.side[0] * c + frame.bin[0] * s,
+    frame.side[1] * c + frame.bin[1] * s,
+    frame.side[2] * c + frame.bin[2] * s,
   ]
-  return dot3(cross3(sub3(pb, pa), sub3(pc, pa)), sub3(mid, from)) > 0
 }
 
 /**
- * A tube of `sides` around a bent centreline. The first ring is the shoulder
- * (often bark); the middle ring is the fat of a foliage mass. The tip is capped.
+ * A tube round a centreline for each kind: the same rings and sides, so
+ * the kinds pair vertex for vertex under one index, and each framed about
+ * its own direction. Spokes run side → bin (bin = dir × side), so a, b, d
+ * winds outward for both; the far end is capped the same way round.
+ * `twist` turns the spokes, so no two masses show the same facet.
  */
 function addTube(
   draft: TreeDraft,
-  conifer: readonly Triple[],
-  broadleaf: readonly Triple[],
-  radii: readonly number[],
-  barkRings: number,
-  sides: number,
+  conifer: Line,
+  broadleaf: Line,
+  shape: {
+    readonly sides: number
+    readonly twist: number
+    readonly part: (ring: number) => Part
+    readonly swell?: (ring: number, spoke: number) => number
+    readonly open?: boolean
+  },
 ): void {
-  const end = conifer.length - 1
-  const dir = norm3(sub3(conifer[end] ?? [0, 1, 0], conifer[0] ?? [0, 0, 0]))
-  const { side, bin } = frameOf(dir)
-  const rings: number[] = []
-  for (let ring = 0; ring < conifer.length; ring += 1) {
-    const centre = conifer[ring] ?? [0, 0, 0]
-    const other = broadleaf[ring] ?? centre
-    const radius = radii[ring] ?? 0.01
+  const { sides, twist, part } = shape
+  const frames = [frameAlong(conifer), frameAlong(broadleaf)] as const
+  const start = draft.conifer.length / 3
+  conifer.forEach(([centre, radius], ring) => {
+    const [other, otherRadius] = broadleaf[ring] ?? [centre, radius]
     for (let s = 0; s < sides; s += 1) {
-      const angle = (s / sides) * Math.PI * 2
-      const spoke: Triple = [
-        side[0] * Math.cos(angle) + bin[0] * Math.sin(angle),
-        side[1] * Math.cos(angle) + bin[1] * Math.sin(angle),
-        side[2] * Math.cos(angle) + bin[2] * Math.sin(angle),
-      ]
-      rings.push(
-        addVertex(draft, add3(centre, spoke, radius), add3(other, spoke, radius), ring < barkRings),
+      const angle = twist + (s / sides) * Math.PI * 2
+      const grow = shape.swell?.(ring, s) ?? 1
+      addVertex(
+        draft,
+        add3(centre, spokeOf(frames[0], angle), radius * grow),
+        add3(other, spokeOf(frames[1], angle), otherRadius * grow),
+        part(ring),
       )
     }
-  }
-  for (let ring = 0; ring < conifer.length - 1; ring += 1) {
-    const axis = conifer[ring] ?? [0, 0, 0]
+  })
+  const at = (ring: number, s: number): number => start + ring * sides + (s % sides)
+  for (let ring = 0; ring + 1 < conifer.length; ring += 1) {
     for (let s = 0; s < sides; s += 1) {
-      const a = rings[ring * sides + s] ?? 0
-      const b = rings[ring * sides + ((s + 1) % sides)] ?? 0
-      const c = rings[(ring + 1) * sides + s] ?? 0
-      const d = rings[(ring + 1) * sides + ((s + 1) % sides)] ?? 0
-      if (facesOut(draft, a, b, d, axis)) draft.index.push(a, b, d, a, d, c)
-      else draft.index.push(a, d, b, a, c, d)
+      const a = at(ring, s)
+      const b = at(ring, s + 1)
+      const c = at(ring + 1, s)
+      const d = at(ring + 1, s + 1)
+      draft.index.push(a, b, d, a, d, c)
     }
   }
-  const tip = rings.length - sides
-  const forward = sub3(conifer[end] ?? [0, 1, 0], conifer[end - 1] ?? [0, 0, 0])
-  const pivot = rings[tip] ?? 0
-  for (let s = 1; s < sides - 1; s += 1) {
-    const j = rings[tip + s] ?? 0
-    const k = rings[tip + s + 1] ?? 0
-    const winding = dot3(
-      cross3(
-        sub3(at3(draft.conifer, j), at3(draft.conifer, pivot)),
-        sub3(at3(draft.conifer, k), at3(draft.conifer, pivot)),
-      ),
-      forward,
-    )
-    if (winding > 0) draft.index.push(pivot, j, k)
-    else draft.index.push(pivot, k, j)
-  }
+  if (shape.open === true) return
+  const tip = conifer.length - 1
+  for (let s = 1; s + 1 < sides; s += 1) draft.index.push(at(tip, 0), at(tip, s), at(tip, s + 1))
 }
 
-function addTrunk(draft: TreeDraft): void {
-  const coniferR = [0.078, 0.058, 0.044, 0.03, 0.018, 0.006]
-  const coniferY = [0, 0.08, 0.26, 0.5, 0.74, 1.02]
-  const broadR = [0.09, 0.07, 0.052, 0.04, 0.03, 0.02]
-  const broadY = [0, 0.07, 0.2, 0.36, 0.5, 0.64]
-  const sides = 8
-  const rings: number[] = []
-  for (let ring = 0; ring < coniferY.length; ring += 1) {
-    for (let s = 0; s < sides; s += 1) {
-      const flare = ring === 0 && s % 3 === 0 ? 1.45 : 1
-      const angle = (s / sides) * Math.PI * 2 + ring * 0.08
-      const cos = Math.cos(angle)
-      const sin = Math.sin(angle)
-      const cr = (coniferR[ring] ?? 0.02) * flare
-      const br = (broadR[ring] ?? 0.02) * (ring === 0 && s % 3 === 0 ? 1.35 : 1)
-      rings.push(
-        addVertex(
-          draft,
-          [cos * cr, coniferY[ring] ?? 0, sin * cr],
-          [cos * br, broadY[ring] ?? 0, sin * br],
-          true,
-        ),
-      )
-    }
-  }
-  for (let ring = 0; ring < coniferY.length - 1; ring += 1) {
-    for (let s = 0; s < sides; s += 1) {
-      const a = rings[ring * sides + s] ?? 0
-      const b = rings[ring * sides + ((s + 1) % sides)] ?? 0
-      const c = rings[(ring + 1) * sides + s] ?? 0
-      const d = rings[(ring + 1) * sides + ((s + 1) % sides)] ?? 0
-      // Angle grows from +x toward +z, rings grow in y. The opposite
-      // order faces the axis and is culled from outside.
-      draft.index.push(a, d, b, a, c, d)
-    }
-  }
+/** A fixed hash of a bough's number, 0 to 1: the model is the same on every load, never seeded. */
+const boughHash = (k: number, salt: number): number => {
+  const h = Math.sin(k * 127.1 + salt * 311.7) * 43758.5453
+  return h - Math.floor(h)
 }
+
+/** Boughs round the crown, each a four-sided mass of 18 triangles. */
+const BOUGHS = 15
+/** Turned by the golden angle bough to bough, so no two line up and no tier is a propeller. */
+const GOLDEN = Math.PI * (3 - Math.sqrt(5))
+/** How much of the per-tree ragging the near model takes: it is already sculpted. */
+const NEAR_RAG = 0.3
+/** The old silhouettes' reach, which the canopy floor (`TREE_TOP`) is set by. */
+const CONIFER_REACH = 0.36
+const BROADLEAF_REACH = 0.43
+
+const v = (x: number, y: number, z: number): Triple => [x, y, z]
 
 /**
- * One tier of foliage masses. Each mass is a short fat spray: a narrow
- * woody shoulder, a wide middle, a smaller tip. Four around a tier leave
- * sky between them. The broadleaf centres lift into a crown instead of drooping.
+ * The near tree, 358 triangles: a trunk of six sides flared at the root
+ * (36); a crown's mass (52), a slim spire for the conifer and a dome for
+ * the broadleaf, so the tree reads as solid and never as a bare pole with
+ * sprays; and fifteen boughs (270) round it. Each bough has its own
+ * length, droop, thickness and turn from its number. Conifer boughs
+ * shorten up the stem and arch out and down; broadleaf boughs fan out
+ * over the dome, fat and rounded. Darker inside than at the tips.
  */
-type Spray = {
-  readonly y0: number
-  readonly y1: number
-  readonly y2: number
-  readonly reach: number
-  readonly waist: number
-  readonly tip: number
-}
-
-function addSprays(
-  draft: TreeDraft,
-  count: number,
-  phase: number,
-  conifer: Spray,
-  broadleaf: Spray,
-): void {
-  for (let arm = 0; arm < count; arm += 1) {
-    const angle = phase + (arm / count) * Math.PI * 2
+function nearTree(): THREE.BufferGeometry {
+  const draft: TreeDraft = { conifer: [], broadleaf: [], color: [], bough: [], index: [] }
+  // The trunk, open at the top inside the crown.
+  addTube(
+    draft,
+    [
+      [v(0, 0, 0), 0.07],
+      [v(0, 0.12, 0), 0.05],
+      [v(0, 0.4, 0), 0.036],
+      [v(0, 0.72, 0), 0.022],
+    ],
+    [
+      [v(0, 0, 0), 0.08],
+      [v(0, 0.12, 0), 0.062],
+      [v(0, 0.32, 0), 0.05],
+      [v(0, 0.52, 0), 0.038],
+    ],
+    {
+      sides: 6,
+      twist: 0.3,
+      part: () => ({ shade: 'bark', rag: 0, bough: -1 }),
+      swell: (ring, s) => (ring === 0 && s % 2 === 0 ? 1.4 : 1),
+      open: true,
+    },
+  )
+  // The crown's mass, darker within.
+  const massShade = [0.7, 0.76, 0.82, 0.9, 0.96]
+  addTube(
+    draft,
+    [
+      [v(0, 0.3, 0), 0.035],
+      [v(0, 0.36, 0), 0.17],
+      [v(0, 0.58, 0), 0.12],
+      [v(0, 0.82, 0), 0.06],
+      [v(0, 1.03, 0), 0.008],
+    ],
+    [
+      [v(0, 0.42, 0), 0.045],
+      [v(0, 0.5, 0), 0.22],
+      [v(0, 0.66, 0), 0.27],
+      [v(0, 0.82, 0), 0.2],
+      [v(0, 0.93, 0), 0.07],
+    ],
+    {
+      sides: 6,
+      twist: 0,
+      part: (ring) => ({ shade: massShade[ring] ?? 0.9, rag: NEAR_RAG, bough: -1 }),
+    },
+  )
+  const boughShade = [0.76, 0.9, 1]
+  for (let k = 0; k < BOUGHS; k += 1) {
+    const t = (k + 0.5) / BOUGHS
+    const angle = k * GOLDEN + (boughHash(k, 1) - 0.5) * 0.5
     const cos = Math.cos(angle)
     const sin = Math.sin(angle)
-    const bend = Math.cos(angle * 2 + phase) * 0.015
-    const at = (reach: number, y: number, sway: number): Triple => [
+    const out = (reach: number, y: number, sway = 0): Triple => [
       cos * reach - sin * sway,
       y,
       sin * reach + cos * sway,
     ]
-    addTube(
-      draft,
-      [
-        at(0.035, conifer.y0, 0),
-        at(conifer.reach * 0.55, conifer.y1, bend),
-        at(conifer.reach, conifer.y2, bend * 0.4),
-      ],
-      [
-        at(0.04, broadleaf.y0, 0),
-        at(broadleaf.reach * 0.58, broadleaf.y1, bend),
-        at(broadleaf.reach, broadleaf.y2, bend * 0.4),
-      ],
-      [0.028, conifer.waist, conifer.tip],
-      1,
-      5,
+    const sway = (boughHash(k, 5) - 0.5) * 0.05
+    // A conifer's bough: out from the stem, arching, then down at the tip.
+    const waist = (0.055 + 0.05 * (1 - t)) * (0.85 + 0.3 * boughHash(k, 4))
+    const tip = waist * 0.5
+    const base = 0.34 + 0.6 * t
+    const length = Math.min(
+      (0.06 + 0.27 * (1 - t) ** 0.8) * (0.8 + 0.4 * boughHash(k, 2)),
+      CONIFER_REACH - tip - 0.005,
     )
+    const droop = 0.25 + 0.25 * boughHash(k, 3)
+    const conifer: Line = [
+      [out(0.03, base + 0.02), 0.03],
+      [out(length * 0.55, base - length * 0.05, sway), waist],
+      [out(length, base - length * droop, sway * 0.4), tip],
+    ]
+    // A broadleaf's: from the top of the trunk out to a point on the dome.
+    const rise = -0.45 + 1.55 * t + (boughHash(k, 3) - 0.5) * 0.15
+    const spread = 0.85 + 0.3 * boughHash(k, 2)
+    const fat = 0.1 + 0.03 * boughHash(k, 4)
+    const from = out(0.04, 0.5 + 0.12 * t)
+    const across = Math.min(0.34 * Math.cos(rise) * spread, BROADLEAF_REACH - fat * 0.7 - 0.005)
+    const to = out(across, 0.66 + 0.2 * Math.sin(rise) * spread, sway)
+    const middle = v((from[0] + to[0]) / 2, (from[1] + to[1]) / 2 + 0.04, (from[2] + to[2]) / 2)
+    const broadleaf: Line = [
+      [from, 0.04],
+      [middle, fat * 1.15],
+      [to, fat * 0.7],
+    ]
+    addTube(draft, conifer, broadleaf, {
+      sides: 4,
+      twist: boughHash(k, 6) * Math.PI,
+      part: (ring) => ({ shade: boughShade[ring] ?? 1, rag: NEAR_RAG, bough: t }),
+    })
   }
-}
-
-function nearTree(): THREE.BufferGeometry {
-  const draft: TreeDraft = { conifer: [], broadleaf: [], color: [], index: [] }
-  addTrunk(draft)
-  // Three tiers, the upper ones turned, so the crown is masses with gaps rather than a shell.
-  addSprays(
-    draft,
-    4,
-    0.2,
-    { y0: 0.5, y1: 0.44, y2: 0.36, reach: 0.32, waist: 0.08, tip: 0.045 },
-    { y0: 0.4, y1: 0.58, y2: 0.72, reach: 0.36, waist: 0.12, tip: 0.06 },
-  )
-  addSprays(
-    draft,
-    4,
-    0.2 + Math.PI / 4,
-    { y0: 0.74, y1: 0.7, y2: 0.64, reach: 0.24, waist: 0.065, tip: 0.035 },
-    { y0: 0.48, y1: 0.76, y2: 0.88, reach: 0.26, waist: 0.1, tip: 0.05 },
-  )
-  addSprays(
-    draft,
-    4,
-    0.55,
-    { y0: 0.9, y1: 0.94, y2: 0.99, reach: 0.12, waist: 0.05, tip: 0.025 },
-    { y0: 0.56, y1: 0.86, y2: 0.97, reach: 0.1, waist: 0.055, tip: 0.03 },
-  )
   const geometry = new THREE.BufferGeometry()
   const conifer = new Float32Array(draft.conifer)
+  const broadleaf = new Float32Array(draft.broadleaf)
   geometry.setAttribute('position', new THREE.BufferAttribute(conifer, 3))
-  geometry.setAttribute(
-    'broadleaf',
-    new THREE.BufferAttribute(new Float32Array(draft.broadleaf), 3),
-  )
+  geometry.setAttribute('broadleaf', new THREE.BufferAttribute(broadleaf, 3))
   geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(draft.color), 3))
+  geometry.setAttribute('treeBough', new THREE.BufferAttribute(new Float32Array(draft.bough), 2))
   geometry.setIndex(draft.index)
   geometry.setAttribute('normal', new THREE.BufferAttribute(vertexNormals(conifer, draft.index), 3))
   geometry.setAttribute(
     'broadleafNormal',
-    new THREE.BufferAttribute(vertexNormals(new Float32Array(draft.broadleaf), draft.index), 3),
+    new THREE.BufferAttribute(vertexNormals(broadleaf, draft.index), 3),
   )
-  geometry.deleteAttribute('uv')
   return geometry
 }
 
@@ -411,6 +418,10 @@ const farModel = (
     colours[k * 3 + 2] = bark ? TRUNK.b : LEAF.b
   }
   tree.setAttribute('color', new THREE.BufferAttribute(colours, 3))
+  // The whole of the per-tree ragging, as before, and on no bough.
+  const bough = new Float32Array(count * 2)
+  for (let k = 0; k < count; k += 1) bough.set([1, -1], k * 2)
+  tree.setAttribute('treeBough', new THREE.BufferAttribute(bough, 2))
   tree.deleteAttribute('uv')
   return tree
 }
@@ -569,6 +580,7 @@ attribute vec3 treeCoarse;
 attribute vec3 treeFate;
 attribute vec3 broadleaf;
 attribute vec3 broadleafNormal;
+attribute vec2 treeBough;
 attribute vec3 treeWood;
 attribute vec2 treeLook;
 varying float vTreeKeep;
@@ -623,7 +635,17 @@ const TREE_PLACE = /* glsl */ `
   // leaning a little its own way, all from its hash.
   vec3 shape = mix(position, broadleaf, treeFate.z);
   vec3 treeOwn = fract(treeWood.x * vec3(13.71, 29.37, 51.13));
-  float leafy = step(0.3, shape.y);
+  // Each bough of the near model its own on each tree: longer or shorter,
+  // drooping more or less, and one in six drawn back into the crown, so a
+  // wood is not one tree turned (treeBough.y, negative off the boughs).
+  float onBough = step(0.0, treeBough.y);
+  float boughOwn = fract(sin(treeBough.y * 91.7 + treeWood.x * 47.3) * 43758.5453);
+  shape.xz *= mix(1.0, boughOwn < 0.16 ? 0.5 : mix(0.82, 1.16, boughOwn), onBough);
+  shape.y -= onBough * (1.0 - treeFate.z) * length(shape.xz) * (boughOwn - 0.5) * 0.24;
+  // The ragging below is for the far lathe, whole (treeBough.x 1); the
+  // near model is sculpted already and takes a little of it, or its
+  // facets, lit by normals the ragging never moved, turned harsh.
+  float leafy = step(0.3, shape.y) * treeBough.x;
   float around = atan(shape.z, shape.x);
   // A conifer's tiers each their own width; a broadleaf's crown lobed.
   float tier = mix(0.82, 1.18, fract(sin(shape.y * 41.0 + treeOwn.x * 23.0) * 43758.5));
@@ -781,13 +803,6 @@ export function treeDepthMaterial(): THREE.MeshDepthMaterial {
   return material
 }
 
-/**
- * Throwaway meshes with a tree's geometry and one instance, for the shader
- * warm-up (render/warm.ts): one in the trees' material and one in their
- * depth material as its own material, so both programs are made before
- * the first wood is in view. Never drawn — added for the compile call
- * and taken out.
- */
 /** A patch's own attributes over a shared model array, including the index. */
 function adoptModel(geometry: THREE.BufferGeometry, model: THREE.BufferGeometry): void {
   for (const [name, attribute] of Object.entries(model.attributes)) {
@@ -797,6 +812,13 @@ function adoptModel(geometry: THREE.BufferGeometry, model: THREE.BufferGeometry)
   if (index !== null) geometry.setIndex(new THREE.BufferAttribute(index.array, 1))
 }
 
+/**
+ * Throwaway meshes with a tree's geometry and one instance, for the shader
+ * warm-up (render/warm.ts): one in the trees' material and one in their
+ * depth material as its own material, so both programs are made before
+ * the first wood is in view. Never drawn — added for the compile call
+ * and taken out.
+ */
 export function forestWarmers(material: THREE.Material, depth: THREE.Material): THREE.Mesh[] {
   return [material, depth].map((m) => {
     const geometry = new THREE.InstancedBufferGeometry()

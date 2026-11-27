@@ -79,6 +79,10 @@ decision, in the commit message.
   trees use the 60-triangle model.** `VisibleGroup` skips hidden children
   in `updateMatrixWorld` — use it for anything that parks thousands of
   hidden objects.
+- **The near tree is sculpted, the far one a lathe** (`forest.ts`):
+  `treeBough.x` says how much of `TREE_PLACE`'s ragging a vertex takes
+  (0.3 near, 1 far) and `treeBough.y` its bough. Both models must carry
+  every attribute the shader reads; a new one on one goes on both.
 
 ## The ground, the trees and what stands on them
 
