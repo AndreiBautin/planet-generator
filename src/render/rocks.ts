@@ -11,6 +11,7 @@ import { NearCells } from './near-cells'
 import { floorRadiusAt } from './patches/patch-data'
 import { SEA_RADIUS } from './water'
 import { drawOnlyLive } from './instances'
+import { coastalStackGeometry } from './stack-model'
 import { weather } from './weathered'
 
 /** The most groups of rocks drawn at once. */
@@ -307,29 +308,12 @@ export class CoastRocks {
 }
 
 /**
- * A pillar of rock from y = 0 to 1, about unit wide: seven sides, jagged
- * and narrowing as it rises, with a broken top. Two sides a little in from
- * the others so it is not a turned post.
+ * A stack from y = 0 to 1, about unit wide. The arch reuses it on its side,
+ * so the bounds stay the ones the span scale was written for. See
+ * `stack-model.ts`.
  */
 function pillarGeometry(): THREE.BufferGeometry {
-  // Stout: a stack is a lump of the cliff left standing, and at 0.3 over
-  // 0.62 it read as a piling driven into the sea.
-  const geometry = new THREE.CylinderGeometry(0.5, 0.8, 1, 7, 5).translate(0, 0.5, 0)
-  const p = geometry.getAttribute('position')
-  for (let k = 0; k < p.count; k += 1) {
-    const x = p.getX(k)
-    const y = p.getY(k)
-    const z = p.getZ(k)
-    const a = Math.atan2(z, x)
-    const ring = Math.round(y * 5)
-    const jag =
-      0.82 + 0.3 * fract(Math.sin(ring * 12.9898 + Math.round(a * 1.11) * 78.233) * 43758.5453)
-    // The top is broken: its middle a little lower than its rim on one side.
-    const top = y > 0.99 ? -0.06 * Math.max(0, Math.cos(a)) : 0
-    p.setXYZ(k, x * jag, y + top, z * jag)
-  }
-  geometry.computeVertexNormals()
-  return geometry
+  return coastalStackGeometry()
 }
 
 /** How much wider a stack is drawn than it is placed: thinner, they read as pilings. */

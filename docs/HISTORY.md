@@ -1,5 +1,36 @@
 # History
 
+## 2026-11-27 — Sculpted oasis palms and fractured coastal stacks
+
+The oasis palm was four segments of a square post and seven flat diamonds.
+The sea stack was one seven-sided cylinder, pinched by a hash. Both stay
+one shared mesh on the existing instanced draw, with the same foot, the
+same unit height, and the same materials.
+
+`palm-model.ts` builds the palm `palmGeometry` now returns. The trunk is a
+six-sided tube along a short lean, tapering, with ring scars standing proud
+of the grooves. Seven outer fronds droop and five shorter ones rise inside
+them. Each frond is a midrib with long and short leaflet tips, so the
+outline is a row of leaflets. The foot is still y = 0. The crown stays
+inside about half a trunk-height of the stem, so a palm does not swallow
+the pool it leans over. A few hundred triangles; every oasis still instances
+that one mesh, yawed and leaned as before.
+
+`stack-model.ts` builds the stack `pillarGeometry` now returns. Six beds,
+each offset and twisted, with a shelf where the radius changes, a bite
+taken out of one side, and a shoulder left proud. The base ring is y = 0
+and wider than the crown; the top is lower on the fallen side and capped.
+The mesh is still about one unit tall and under about 1.2 wide, because
+the arch lays this same mesh on its side and the old span scale assumes
+that bulk. Yaw per stack is unchanged, and the mesh is not a solid of
+revolution, so that yaw changes the silhouette. Spray, shrink-to-the-foot,
+and the pool and arch placement are untouched.
+
+No new dial, shader, or placement seed. Checked by geometry tests: bounds,
+ring peaks, leaflet reach, outward trunk faces, shelves, a broken crown,
+triangle budgets, and that the desert and coast meshes are these models.
+Nothing here was looked at in a browser.
+
 ## 2026-11-27 - Soften snow lighting without flattening the ranges
 
 The second frozen-surface path is land snow, separate from sea ice. Its

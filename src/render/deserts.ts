@@ -10,6 +10,7 @@ import { NearCells } from './near-cells'
 import { SCENERY } from './scenery'
 import { groundRadiusAt } from './patches/patch-data'
 import { drawOnlyLive } from './instances'
+import { oasisPalmGeometry } from './palm-model'
 import { weather } from './weathered'
 
 /** The most oases and caravans drawn at once. */
@@ -474,58 +475,9 @@ function poolMaterial(daylight: { value: number }): THREE.ShaderMaterial {
   })
 }
 
-/** A palm, one unit tall: a slender trunk curving up, a crown of fronds drooping out. */
+/** A palm, one unit tall, foot on the origin. See `palm-model.ts`. */
 function palmGeometry(): THREE.BufferGeometry {
-  const positions: number[] = []
-  const colours: number[] = []
-  const bark: [number, number, number] = [0.42, 0.32, 0.2]
-  const frond: [number, number, number] = [0.2, 0.42, 0.12]
-  const tri = (a: Vec3, b: Vec3, c: Vec3, colour: [number, number, number]): void => {
-    positions.push(...a, ...b, ...c)
-    for (let k = 0; k < 3; k += 1) colours.push(...colour)
-  }
-  // The trunk: four segments of a thin square post, bending as it rises.
-  const ring = (y: number): Vec3[] => {
-    const bend = 0.12 * y * y
-    const w = 0.035 * (1 - y * 0.4)
-    return [
-      [bend - w, y, -w],
-      [bend + w, y, -w],
-      [bend + w, y, w],
-      [bend - w, y, w],
-    ]
-  }
-  for (let s = 0; s < 4; s += 1) {
-    const a = ring((s / 4) * 0.9)
-    const b = ring(((s + 1) / 4) * 0.9)
-    for (let k = 0; k < 4; k += 1) {
-      const n = (k + 1) % 4
-      const a0 = a[k] ?? [0, 0, 0]
-      const a1 = a[n] ?? [0, 0, 0]
-      const b0 = b[k] ?? [0, 0, 0]
-      const b1 = b[n] ?? [0, 0, 0]
-      tri(a0, a1, b1, bark)
-      tri(a0, b1, b0, bark)
-    }
-  }
-  // Seven fronds from the crown, each out and down.
-  const top: Vec3 = [0.12 * 0.81, 0.9, 0]
-  for (let k = 0; k < 7; k += 1) {
-    const a = (k / 7) * Math.PI * 2
-    const out: Vec3 = [Math.cos(a), 0, Math.sin(a)]
-    const across: Vec3 = [-Math.sin(a), 0, Math.cos(a)]
-    const mid: Vec3 = [top[0] + out[0] * 0.22, top[1] + 0.06, top[2] + out[2] * 0.22]
-    const tip: Vec3 = [top[0] + out[0] * 0.42, top[1] - 0.14, top[2] + out[2] * 0.42]
-    const l: Vec3 = [mid[0] + across[0] * 0.07, mid[1], mid[2] + across[2] * 0.07]
-    const r: Vec3 = [mid[0] - across[0] * 0.07, mid[1], mid[2] - across[2] * 0.07]
-    tri(top, l, r, frond)
-    tri(l, tip, r, frond)
-  }
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3))
-  geometry.computeVertexNormals()
-  return geometry
+  return oasisPalmGeometry()
 }
 
 /** A camel, a unit long, nose to +z: a body, a hump, a long neck and head, four long legs, a rider. */
