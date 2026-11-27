@@ -183,8 +183,8 @@ const hud = attachHud({
     void show(true)
   },
   onShare: () => {
-    void shareLink(document.title, window.location.href).then((message) => {
-      if (message !== undefined) hud.toast(message)
+    void shareLink(window.location.href).then((message) => {
+      hud.toast(message)
     })
   },
   onFly: () => {

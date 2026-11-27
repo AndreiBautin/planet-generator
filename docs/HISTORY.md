@@ -3206,3 +3206,12 @@ or drop dimensions; near-lens streak length is bounded by an approximate
 32-pixel scale. Sampled cloud strength eases over elapsed time rather than
 switching the whole shower immediately. Native comparison and limits are in
 TESTING. No world-generation, terrain, assets, dependencies or controls changed.
+
+## Keep link sharing in the page (2026-11-27)
+
+Windows' native Share picker stalled above the fullscreen browser while
+loading share targets, preventing normal interaction. The link Share action
+now copies the exact URL and confirms it with the existing toast; if clipboard
+access fails, it points to the address bar. It never launches the system picker.
+Regression tests cover available native Share, denied clipboard and missing
+clipboard. Picture, clip and postcard file-sharing behavior is unchanged.
