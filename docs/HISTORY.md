@@ -1,5 +1,33 @@
 # History
 
+## 2026-11-27 - World-only asset pass: native acceptance and limits
+
+Integrated Grok's `e253e3e` palms and rock stacks and Claude's `d32c8e5`
+wildlife composition plus `1641c59` placement/winding corrections. Birds,
+herds and fish are absent from the composed scene; the generation and all
+source modules remain available. Palms use 336 triangles and stacks 168,
+shared by their existing instanced draws. No packages or new services.
+
+Native Chrome checked these actual local renderer viewpoints:
+
+- `aaangxg`, `shot=g,16.529,82.983,90,4.0,13.00,-11`: palms on a suitable
+  oasis; the herds visible beside it before integration were absent after.
+- `aaangxg`, `shot=g,-38.174,126.462,90,4.0,13.00,-11`: the original
+  floating green bank and detached pool on the cliff are now omitted.
+- `aaangxg`, `shot=g,-40.079,80.911,199,4.0,13.00,-11`: the fractured
+  stacks and arch show solid outward faces after the winding correction.
+- Ice and snow flight checks are described in the frozen-surface entries
+  below. They are short desktop observations, not temporal pixel metrics.
+
+A separate dark speckled region remains on the cliff at the rejected oasis
+viewpoint. It survived a contrast-curve experiment and an isolation check
+with sun-shadow intensity zero. Both experiments were removed, including
+the trial fixed-kernel shadow adapter, and shadows restored before the
+final gate. Its cause is not established; do not claim all world surfaces
+are free of aliasing. The approved changes quiet ice/snow lighting but are
+not a universal graphics completion. Phone performance, all LOD transitions
+and every seeded placement remain outside this native acceptance.
+
 ## 2026-11-27 — Sculpted oasis palms and fractured coastal stacks
 
 The oasis palm was four segments of a square post and seven flat diamonds.
@@ -20,7 +48,7 @@ that one mesh, yawed and leaned as before.
 each offset and twisted, with a shelf where the radius changes, a bite
 taken out of one side, and a shoulder left proud. The base ring is y = 0
 and wider than the crown; the top is lower on the fallen side and capped.
-The mesh is still about one unit tall and under about 1.2 wide, because
+The mesh is still about one unit tall with radial extent under 1.2, because
 the arch lays this same mesh on its side and the old span scale assumes
 that bulk. Yaw per stack is unchanged, and the mesh is not a solid of
 revolution, so that yaw changes the silhouette. Spray, shrink-to-the-foot,
@@ -29,7 +57,8 @@ and the pool and arch placement are untouched.
 No new dial, shader, or placement seed. Checked by geometry tests: bounds,
 ring peaks, leaflet reach, outward trunk faces, shelves, a broken crown,
 triangle budgets, and that the desert and coast meshes are these models.
-Nothing here was looked at in a browser.
+The asset authoring worker did not use a browser; parent native acceptance
+is recorded above.
 
 ## 2026-11-27 - Soften snow lighting without flattening the ranges
 

@@ -164,3 +164,15 @@ that the ranges look right; that is native review.
 - **Wall-clock budgets.** No test asserts how long something takes: one
   that did (hydrology under 3 s) failed on a busy machine, not a slow map.
   Cost is measured with `recorder.bench` and `recorder.profile`.
+
+### Frozen-surface and world-only native checks (2026-11-27)
+
+Parent native Chrome review confirmed the same oasis view loses its herds,
+a suitable oasis keeps its new palms, the rejected cliff oasis is absent,
+and the corrected coastal arch has solid faces. Short flights over frozen
+sea and snowy ground exercised the matte/filtered lighting changes. Shader
+errors were checked in the native Console. See HISTORY for exact shots.
+These checks do not measure temporal pixel variance, phone cost or every
+LOD transition. Dark cliff speckling persists at the rejected-oasis shot;
+its cause remains unresolved. Contrast and shadow experiments that did not
+remove it were discarded rather than counted as fixes.
