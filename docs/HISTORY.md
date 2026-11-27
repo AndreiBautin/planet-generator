@@ -2920,3 +2920,31 @@ e253e3e) taken in whole, with three corrections found in integration.
 - For native acceptance: `?seed=aaangxg&shot=g,16.530,82.982,90,4.0,13.00,-11`
   looks east at the flat oasis from the same distance as the failed view.
   Not looked at on screen in this pass.
+
+## Keep inland shore extensions under the ground (2026-11-27)
+
+The floating-lake report exposed two render composition errors. In a real
+83tzj46 patch (face 0, level 6, x 60, y 29, 16 segments), a dry bank held
+its neighbour's lake level 0.000958 planet radii above its own ground. The
+coastal-clearance exception had been applied to inland water too.
+`patches/shore-level.ts` now keeps inland dry extensions below the drawn
+ground. Only a neighbouring sea covers the sea-level clearance ramp;
+that sea is tracked separately from the highest spill, preserving a beach
+even where a higher river mouth is also adjacent. Actual wet lake levels,
+generation, seed pins and flight terrain are unchanged.
+
+The water mesh also lacked the live `stitch` attribute already read by
+its morph shader. `terrain.ts` now shares the ground's attribute with
+water, including quarter meshes: dry water follows the same edge shape
+when meeting coarser terrain. No new ground attribute or shader code.
+
+Regression evidence: the real downhill-bank test fails before the fix;
+shore-level cases cover inland, mixed river/sea mouths and ordinary
+coasts; the Terrain composition test checks live sharing across whole
+and quarter meshes. Native Chrome reviewed the lake at
+`?seed=83tzj46&shot=g,-3.1954,129.1,90,4,13,-11`, then a short flight out
+of it. The lake remained visible with joined banks, and the Console had
+no shader errors. This is not acceptance of the reporter's exact lake
+(no link supplied), all LOD transitions, every river geometry, or phone
+performance. Angular whitewater and the previously documented cliff
+speckling remain outside this narrow fix.

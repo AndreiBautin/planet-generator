@@ -13,6 +13,7 @@ import { liftOf } from '../surface-data'
 import { SEA_RADIUS } from '../water'
 import { directionOn, patchAngle, patchUv, type PatchKey } from './cube'
 import { waterSheetOf, type WaterSheet } from './water-sheet'
+import { dryWaterLevel } from './shore-level'
 
 /**
  * One patch of ground as typed arrays: a grid of (segments + 1)² vertices
@@ -118,8 +119,6 @@ export interface PatchData {
 }
 
 /** Vertices in a patch: the grid, then four edges' worth of skirt. */
-/** How far under its own ground a dry vertex holds the water's sheet, so it never shows. */
-const DRY = 0.0004
 /** How far fine relief lifts the ground, in surface-height units. */
 const FINE_RELIEF = 0.2
 /** Steepness (one minus the cosine of the slope) where rock starts and where it is all rock. */
@@ -386,7 +385,7 @@ export function samplePatch(planet: Planet, key: PatchKey, segments: number): Pa
   // jagged wall. Never above the vertex's own ground: between a high lake
   // and a lower river, the higher level would stand water on dry land.
   // Further in, every dry vertex keeps the sheet just under its own ground
-  // (`DRY` below). At sea level, as it once was everywhere, a lake on a
+  // (shore-level.ts). At sea level, as it once was everywhere, a lake on a
   // plateau dropped its sheet a long way down to the sea's height, and
   // where the hill fell away faster than the sheet it stood out of the
   // hillside as blue walls under a white lid of mirrored sky.
@@ -395,9 +394,12 @@ export function samplePatch(planet: Planet, key: PatchKey, segments: number): Pa
       const vertex = j * side + i
       if ((water[vertex] ?? 0) > 0) continue
       let spill = 0
+      let besideSea = false
       for (let dj = -1; dj <= 1; dj += 1) {
         for (let di = -1; di <= 1; di += 1) {
-          spill = Math.max(spill, wet[(j + 2 + dj) * ring + (i + 2 + di)] ?? 0)
+          const nearby = wet[(j + 2 + dj) * ring + (i + 2 + di)] ?? 0
+          spill = Math.max(spill, nearby)
+          if (nearby > 0 && nearby <= SEA_RADIUS + 1e-6) besideSea = true
         }
       }
       const ground = Math.hypot(
@@ -411,8 +413,7 @@ export function samplePatch(planet: Planet, key: PatchKey, segments: number): Pa
       // dropping under it. Dropped, it ran down from the water into the
       // beach as a tilted pane, and a coastal plain stood in glassy shards.
       // It is dry all the same: the water fades out towards it.
-      water[vertex] =
-        spill > ground ? spill : spill > 0 ? Math.min(spill, ground - DRY) : ground - DRY
+      water[vertex] = dryWaterLevel(ground, spill, besideSea)
       dry[vertex] = 1
     }
   }

@@ -176,3 +176,16 @@ These checks do not measure temporal pixel variance, phone cost or every
 LOD transition. Dark cliff speckling persists at the rejected-oasis shot;
 its cause remains unresolved. Contrast and shadow experiments that did not
 remove it were discarded rather than counted as fixes.
+
+### Inland shore containment (2026-11-27)
+
+`patches/patch-data.test.ts` samples an actual downhill dry bank beside
+wet water and requires its water sheet below the ground. The old rule
+fails there. `shore-level.test.ts` separately checks mixed sea/river
+mouths, so a fix cannot remove the ocean clearance exception by accident.
+`terrain.test.ts` resolves patch jobs without a GPU and checks that the
+whole and quarter water meshes share the live ground stitch buffer.
+This verifies composition data, not WebGL output. Native Chrome checked
+the documented lake and a short flight, with no Console shader errors;
+all transitions, the user's unidentified lake and phone cost remain
+unchecked.

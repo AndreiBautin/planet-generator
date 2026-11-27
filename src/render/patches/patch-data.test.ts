@@ -254,3 +254,41 @@ describe('seaFogOver', () => {
     expect(seaFogOver(sea(-0.005, -0.6))).toBeLessThan(0)
   })
 })
+
+describe('inland shore containment', () => {
+  it('keeps dry lake banks below their drawn ground, including a downhill bank', () => {
+    const seed = parseSeed('83tzj46')
+    if (seed === undefined) throw new Error('lake seed must parse')
+    const lake = samplePatch(createPlanet(seed), { face: 0, level: 6, x: 60, y: 29 }, 16)
+    let wet = 0
+    let dry = 0
+    let downhill = 0
+    for (let v = 0; v < 17 * 17; v += 1) {
+      const ground = Math.hypot(...at(lake.positions, v))
+      const water = lake.water[v] ?? 0
+      if ((lake.dry[v] ?? 0) === 0) {
+        wet += 1
+        expect(water).toBeGreaterThan(ground)
+      } else if (ground > SEA_RADIUS + 1e-5) {
+        dry += 1
+        expect(water).toBeLessThan(ground)
+        // Prove this fixture exercises a lower dry bank beside a lake,
+        // rather than only dry land away from water.
+        const i = v % 17
+        const j = Math.floor(v / 17)
+        for (let dj = -1; dj <= 1; dj += 1) {
+          for (let di = -1; di <= 1; di += 1) {
+            const ni = i + di
+            const nj = j + dj
+            if (ni < 0 || nj < 0 || ni > 16 || nj > 16) continue
+            const near = nj * 17 + ni
+            if (lake.dry[near] === 0 && (lake.water[near] ?? 0) > ground + 1e-5) downhill += 1
+          }
+        }
+      }
+    }
+    expect(downhill).toBeGreaterThan(0)
+    expect(wet).toBeGreaterThan(0)
+    expect(dry).toBeGreaterThan(0)
+  })
+})

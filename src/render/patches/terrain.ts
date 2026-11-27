@@ -606,6 +606,8 @@ export class Terrain {
       water.setAttribute('dry', new THREE.BufferAttribute(patch.dry, 1))
       water.setAttribute('current', new THREE.BufferAttribute(patch.current, 3))
       water.setAttribute('coarsePosition', new THREE.BufferAttribute(patch.coarsePositions, 4))
+      // The dry sheet follows the same stitched edge as its ground.
+      water.setAttribute('stitch', stitch)
       water.setIndex(new THREE.BufferAttribute(this.index, 1))
       water.computeBoundingSphere()
       const seaArrival = new THREE.BufferAttribute(new Float32Array(count), 1)

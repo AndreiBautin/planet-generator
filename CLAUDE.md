@@ -162,7 +162,10 @@ decision, in the commit message.
   dry ground (`DRY`), and level at the water's height where `liftOf` sinks
   low land under `SEA_RADIUS` — otherwise panes of water stand in the
   beach. Dry vertices are discarded in the shader; dry vertices geomorph
-  with the ground. `inland` is settled from wet neighbours.
+  with the ground. Water must share the live ground `stitch` attribute,
+  including quarter meshes. `shore-level.ts` keeps inland dry extensions
+  below ground; track a neighbouring sea separately from a higher river
+  spill so river mouths retain the sea-level clearance ramp. `inland` is settled from wet neighbours.
 - **The swell is one table** (`swell.ts`): the water shader is generated
   from it and ships ride it by `swellHeaveAt`. Its steepnesses are held
   short of folding by `swell.test.ts`.
