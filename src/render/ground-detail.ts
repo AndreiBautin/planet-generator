@@ -70,61 +70,100 @@ export function withGroundDetail(
       /* glsl */ `
       // A texture laid on from three sides and blended by which way the
       // ground faces, so a sphere carries it with no stretching anywhere.
-      #define GRAIN 1.8
-      vec4 groundTri(sampler2D tex, vec3 p, vec3 w) {
+      // Every sample takes its gradients explicitly (textureGrad): the
+      // screen derivatives of the planet-frame position are taken once in
+      // main, in uniform flow, and scaled here. The samples sit behind
+      // branches on the triplanar weights and the ground's shares, and an
+      // implicit derivative there is undefined: a quad split by a branch
+      // could pick any mip, and the ground broke into specks along blends.
+      vec4 groundTri(sampler2D tex, vec3 p, vec3 w, vec3 dx, vec3 dy) {
         vec4 c = vec4(0.0);
-        if (w.x > 0.02) c += texture2D(tex, p.yz) * w.x;
-        if (w.y > 0.02) c += texture2D(tex, p.xz) * w.y;
-        if (w.z > 0.02) c += texture2D(tex, p.xy) * w.z;
+        if (w.x > 0.02) c += textureGrad(tex, p.yz, dx.yz, dy.yz) * w.x;
+        if (w.y > 0.02) c += textureGrad(tex, p.xz, dx.xz, dy.xz) * w.y;
+        if (w.z > 0.02) c += textureGrad(tex, p.xy, dx.xy, dy.xy) * w.z;
         return c;
       }
       // A normal map laid on the same way: each side's tangent-space tilt
       // turned into a tilt along that side's own axes in the planet's frame.
-      vec3 groundTriNormal(sampler2D tex, vec3 p, vec3 w) {
+      vec3 groundTriNormal(sampler2D tex, vec3 p, vec3 w, vec3 dx, vec3 dy) {
         vec3 d = vec3(0.0);
-        if (w.x > 0.02) { vec2 s = texture2D(tex, p.yz).xy * 2.0 - 1.0; d += vec3(0.0, s.x, s.y) * w.x; }
-        if (w.y > 0.02) { vec2 s = texture2D(tex, p.xz).xy * 2.0 - 1.0; d += vec3(s.x, 0.0, s.y) * w.y; }
-        if (w.z > 0.02) { vec2 s = texture2D(tex, p.xy).xy * 2.0 - 1.0; d += vec3(s.x, s.y, 0.0) * w.z; }
+        if (w.x > 0.02) { vec2 s = textureGrad(tex, p.yz, dx.yz, dy.yz).xy * 2.0 - 1.0; d += vec3(0.0, s.x, s.y) * w.x; }
+        if (w.y > 0.02) { vec2 s = textureGrad(tex, p.xz, dx.xz, dy.xz).xy * 2.0 - 1.0; d += vec3(s.x, 0.0, s.y) * w.y; }
+        if (w.z > 0.02) { vec2 s = textureGrad(tex, p.xy, dx.xy, dy.xy).xy * 2.0 - 1.0; d += vec3(s.x, s.y, 0.0) * w.z; }
         return d;
+      }
+      // The photograph's brightness for relief, read from a mip chosen by
+      // an analytic footprint (distance over facing, no screen derivative)
+      // widened a few pixels: the relief is differentiated on screen for
+      // the bump, and a signal that changed every pixel became a pepper of
+      // lit and shadowed pixels.
+      float groundTriLum(sampler2D tex, vec3 p, vec3 w, float span) {
+        vec2 gx = vec2(span, 0.0);
+        vec2 gy = vec2(0.0, span);
+        vec3 c = vec3(0.0);
+        if (w.x > 0.02) c += textureGrad(tex, p.yz, gx, gy).rgb * w.x;
+        if (w.y > 0.02) c += textureGrad(tex, p.xz, gx, gy).rgb * w.y;
+        if (w.z > 0.02) c += textureGrad(tex, p.xy, gx, gy).rgb * w.z;
+        return dot(c, vec3(0.2126, 0.7152, 0.0722));
       }
       // One kind of ground's share: its colour levelled to the brightness
       // it was cut at and part-desaturated, so the biome's own colour is
       // what the eye reads and the photograph gives it grain and shadow.
-      // The grain is pushed out from the level (GRAIN): sampled at a
-      // glide's height the photographs sit two mip levels down and their
-      // blades and pebbles average towards one tone. The relief is the
-      // levelled luminance — a blade of grass lit stands up, a shadow lies
-      // low — since a JPEG's alpha is 1 everywhere and the baked tile's
-      // height went with it when the photograph arrived.
-      vec3 groundGrain(vec4 near, vec4 broad, float mean) {
-        vec3 c = (near.rgb * 0.65 + broad.rgb * 0.35) / (mean * 2.0);
-        return 0.5 + (c - 0.5) * GRAIN;
+      // filt (from main): x the near scale's share of the colour, y the
+      // grain's gain about the level, z the relief's footprint, all from
+      // how many texels a pixel spans. The gain was a fixed 1.8, which
+      // pushed a minified photograph's mip residue out into speckle; it is
+      // now a little only where the broad photograph is near a texel a
+      // pixel, and none once it is averaged.
+      vec3 groundGrain(vec4 near, vec4 broad, float mean, vec4 filt) {
+        vec3 c = (near.rgb * filt.x + broad.rgb * (1.0 - filt.x)) / (mean * 2.0);
+        return 0.5 + (c - 0.5) * filt.y;
       }
       void groundLayer(
         sampler2D colorMap, sampler2D normalMap, float mean, float share,
-        vec3 p, vec3 q, vec3 w, inout vec3 albedo, inout float relief, inout vec3 tilt
+        vec3 p, vec3 q, vec2 scale, vec3 w, vec3 dx, vec3 dy, vec4 filt,
+        inout vec3 albedo, inout float relief, inout vec3 tilt
       ) {
         if (share < 0.02) return;
-        vec4 near = groundTri(colorMap, p, w);
-        vec4 broad = groundTri(colorMap, q, w);
-        vec3 c = groundGrain(near, broad, mean);
+        vec4 near = groundTri(colorMap, p, w, dx * scale.x, dy * scale.x);
+        vec4 broad = groundTri(colorMap, q, w, dx * scale.y, dy * scale.y);
+        vec3 c = groundGrain(near, broad, mean, filt);
         float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
         albedo += mix(vec3(lum), c, 0.35) * share;
-        relief += clamp(lum, 0.0, 1.0) * share;
-        if (share > 0.2) tilt += (groundTriNormal(normalMap, p, w) * 0.7 + groundTriNormal(normalMap, q, w) * 0.3) * share;
+        relief += clamp(groundTriLum(colorMap, q, w, filt.z * scale.y) / (mean * 2.0), 0.0, 1.0) * share;
+        // Faded in, not switched on at a share: the step drew a seam.
+        if (share > 0.1) {
+          vec3 t = groundTriNormal(normalMap, p, w, dx * scale.x, dy * scale.x) * filt.x
+            + groundTriNormal(normalMap, q, w, dx * scale.y, dy * scale.y) * (1.0 - filt.x);
+          tilt += t * share * smoothstep(0.1, 0.3, share);
+        }
       }
       // A ground with no normal map of its own: colour and grain only.
       void groundFlat(
         sampler2D colorMap, float mean, float share,
-        vec3 p, vec3 q, vec3 w, inout vec3 albedo, inout float relief
+        vec3 p, vec3 q, vec2 scale, vec3 w, vec3 dx, vec3 dy, vec4 filt,
+        inout vec3 albedo, inout float relief
       ) {
         if (share < 0.02) return;
-        vec4 near = groundTri(colorMap, p, w);
-        vec4 broad = groundTri(colorMap, q, w);
-        vec3 c = groundGrain(near, broad, mean);
+        vec4 near = groundTri(colorMap, p, w, dx * scale.x, dy * scale.x);
+        vec4 broad = groundTri(colorMap, q, w, dx * scale.y, dy * scale.y);
+        vec3 c = groundGrain(near, broad, mean, filt);
         float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
         albedo += mix(vec3(lum), c, 0.35) * share;
-        relief += clamp(lum, 0.0, 1.0) * share;
+        relief += clamp(groundTriLum(colorMap, q, w, filt.z * scale.y) / (mean * 2.0), 0.0, 1.0) * share;
+      }
+      // The finest scale, right at the ground: colour and tilt from the one
+      // scale only (it took the near scale a second time), and no relief.
+      void groundFine(
+        sampler2D colorMap, sampler2D normalMap, float mean, float share,
+        vec3 r, vec3 w, vec3 dx, vec3 dy, float gain,
+        inout vec3 albedo, inout vec3 tilt
+      ) {
+        if (share < 0.02) return;
+        vec3 c = 0.5 + (groundTri(colorMap, r, w, dx, dy).rgb / (mean * 2.0) - 0.5) * gain;
+        float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        albedo += mix(vec3(lum), c, 0.35) * share;
+        tilt += groundTriNormal(normalMap, r, w, dx, dy) * share;
       }
       ` +
       shader.fragmentShader
@@ -208,6 +247,32 @@ export function withGroundDetail(
           cliff * 0.85);
         {
           float texFade = 1.0 - smoothstep(0.12, 0.8, detailDistance);
+          // How much ground a pixel spans, worked out rather than read from
+          // the screen: the distance over how squarely the ground faces the
+          // eye, at about a milliradian a pixel. The relief's mip comes from
+          // it, so its screen slope is a first derivative of smooth things.
+          vec3 groundEye = vViewPosition / max(detailDistance, 1e-6);
+          float groundFacing = max(abs(dot(normalize(detailNormalMatrix * normalize(vDetailNormal)), groundEye)), 0.25);
+          float groundFoot = detailDistance * 0.0012 / groundFacing;
+          // Texels a pixel at each scale, for photographs 512 across.
+          float broadTexels = groundFoot * 260.0 * 512.0;
+          float nearTexels = groundFoot * 1500.0 * 512.0;
+          float fineTexels = groundFoot * 6000.0 * 512.0;
+          vec4 groundFilt = vec4(
+            // The near scale gives way to the broad one as it is averaged.
+            0.65 * (1.0 - 0.55 * smoothstep(4.0, 24.0, nearTexels)),
+            1.0 + 0.3 * (1.0 - smoothstep(0.75, 4.0, broadTexels)),
+            groundFoot * 2.5,
+            0.0);
+          // The finest scale is seen only where its photograph is still
+          // nearly a texel a pixel. It was blended in by distance alone, at
+          // twenty texels a pixel from a low glide: nothing of it but mip
+          // residue, amplified.
+          float fineSeen = 1.0 - smoothstep(1.5, 4.0, fineTexels);
+          // Taken here, before any branch, and handed to every sample.
+          vec3 gdx = cliffDx;
+          vec3 gdy = cliffDy;
+          vec2 pq = vec2(1500.0, 260.0);
           if (texFade > 0.01) {
             // Laid along the face where it is sheer, not down it.
             vec3 n = normalize(mix(normalize(vDetailPosition), cliffFace, cliff));
@@ -222,8 +287,8 @@ export function withGroundDetail(
                 ? /* glsl */ `
             float wAsh = v_ground.w;
             float total = 1.0;
-            groundLayer(groundBasalt, groundBasaltNormal, groundBasaltMean, 1.0 - wAsh, p, q, w, albedo, relief, detailTilt);
-            groundLayer(groundAsh, groundAshNormal, groundAshMean, wAsh, p, q, w, albedo, relief, detailTilt);`
+            groundLayer(groundBasalt, groundBasaltNormal, groundBasaltMean, 1.0 - wAsh, p, q, pq, w, gdx, gdy, groundFilt, albedo, relief, detailTilt);
+            groundLayer(groundAsh, groundAshNormal, groundAshMean, wAsh, p, q, pq, w, gdx, gdy, groundFilt, albedo, relief, detailTilt);`
                 : /* glsl */ `
             float wSand = v_pattern.y;
             float wSnow = v_pattern.z;
@@ -245,37 +310,37 @@ export function withGroundDetail(
             float wGrass = max(0.0, 1.0 - (wSand + wSnow + wStone + wNeedles + wSavanna + wTundra));
             wSand *= 1.0 - wSalt;
             float total = max(0.001, wSand + wSnow + wStone + wGrass + wNeedles + wSavanna + wTundra + wSalt);
-            groundLayer(groundGrass, groundGrassNormal, groundGrassMean, wGrass, p, q, w, albedo, relief, detailTilt);
-            groundFlat(groundNeedles, groundNeedlesMean, wNeedles, p, q, w, albedo, relief);
-            groundFlat(groundSavanna, groundSavannaMean, wSavanna, p, q, w, albedo, relief);
-            groundFlat(groundTundra, groundTundraMean, wTundra, p, q, w, albedo, relief);
-            groundFlat(groundSalt, groundSaltMean, wSalt, p, q, w, albedo, relief);
-            groundLayer(groundSand, groundSandNormal, groundSandMean, wSand, p, q, w, albedo, relief, detailTilt);
+            groundLayer(groundGrass, groundGrassNormal, groundGrassMean, wGrass, p, q, pq, w, gdx, gdy, groundFilt, albedo, relief, detailTilt);
+            groundFlat(groundNeedles, groundNeedlesMean, wNeedles, p, q, pq, w, gdx, gdy, groundFilt, albedo, relief);
+            groundFlat(groundSavanna, groundSavannaMean, wSavanna, p, q, pq, w, gdx, gdy, groundFilt, albedo, relief);
+            groundFlat(groundTundra, groundTundraMean, wTundra, p, q, pq, w, gdx, gdy, groundFilt, albedo, relief);
+            groundFlat(groundSalt, groundSaltMean, wSalt, p, q, pq, w, gdx, gdy, groundFilt, albedo, relief);
+            groundLayer(groundSand, groundSandNormal, groundSandMean, wSand, p, q, pq, w, gdx, gdy, groundFilt, albedo, relief, detailTilt);
             // Snow keeps its photograph, but its fine normals are softer
             // than bare rock. Full normal-map tilt plus a luminance bump
             // made the bright surface sparkle as the eye moved.
             vec3 snowTilt = vec3(0.0);
-            groundLayer(groundSnow, groundSnowNormal, groundSnowMean, wSnow, p, q, w, albedo, relief, snowTilt);
+            groundLayer(groundSnow, groundSnowNormal, groundSnowMean, wSnow, p, q, pq, w, gdx, gdy, groundFilt, albedo, relief, snowTilt);
             detailTilt += snowTilt * 0.35;
-            groundLayer(groundStone, groundStoneNormal, groundStoneMean, wStone, p, q, w, albedo, relief, detailTilt);
-            // A third, finer scale within a glide's reach of the ground:
-            // the near scale is four texels to a pixel from a low glide
-            // and its blades and pebbles are averaged away; this one is a
-            // texel a pixel there, blended in as the eye nears.
-            if (detailClose > 0.01) {
+            groundLayer(groundStone, groundStoneNormal, groundStoneMean, wStone, p, q, pq, w, gdx, gdy, groundFilt, albedo, relief, detailTilt);
+            // A third, finer scale right above the ground, where its
+            // photograph is still about a texel a pixel (fineSeen). It
+            // carries colour and tilt; the relief stays on the broad scale.
+            float fineNear = detailClose * fineSeen;
+            if (fineNear > 0.01) {
               vec3 r = vDetailPosition * 6000.0 + 41.0;
+              vec3 rdx = gdx * 6000.0;
+              vec3 rdy = gdy * 6000.0;
               vec3 fineAlbedo = vec3(0.0);
-              float fineRelief = 0.0;
               vec3 fineTilt = vec3(0.0);
-              groundLayer(groundGrass, groundGrassNormal, groundGrassMean, wGrass, r, p, w, fineAlbedo, fineRelief, fineTilt);
-              groundLayer(groundSand, groundSandNormal, groundSandMean, wSand, r, p, w, fineAlbedo, fineRelief, fineTilt);
-              groundLayer(groundSnow, groundSnowNormal, groundSnowMean, wSnow, r, p, w, fineAlbedo, fineRelief, fineTilt);
-              groundLayer(groundStone, groundStoneNormal, groundStoneMean, wStone, r, p, w, fineAlbedo, fineRelief, fineTilt);
+              groundFine(groundGrass, groundGrassNormal, groundGrassMean, wGrass, r, w, rdx, rdy, groundFilt.y, fineAlbedo, fineTilt);
+              groundFine(groundSand, groundSandNormal, groundSandMean, wSand, r, w, rdx, rdy, groundFilt.y, fineAlbedo, fineTilt);
+              groundFine(groundSnow, groundSnowNormal, groundSnowMean, wSnow, r, w, rdx, rdy, groundFilt.y, fineAlbedo, fineTilt);
+              groundFine(groundStone, groundStoneNormal, groundStoneMean, wStone, r, w, rdx, rdy, groundFilt.y, fineAlbedo, fineTilt);
               float fineShare = wGrass + wSand + wSnow + wStone;
               if (fineShare > 0.02) {
-                float fineMix = 0.5 * detailClose * fineShare / total;
+                float fineMix = 0.5 * fineNear * fineShare / total;
                 albedo = mix(albedo, fineAlbedo * total / fineShare, fineMix);
-                relief = mix(relief, fineRelief * total / fineShare, fineMix);
                 detailTilt = mix(detailTilt, fineTilt * total / fineShare, fineMix);
               }
             }`
@@ -284,7 +349,7 @@ export function withGroundDetail(
             relief /= total;
             detailTilt *= texFade / total;
             diffuseColor.rgb *= mix(vec3(1.0), albedo * 2.0, texFade);
-            detailHeight += (relief - 0.5) * 1.2 * texFade${molten ? '' : ' * (1.0 - clamp(v_pattern.z, 0.0, 1.0) * 0.75)'};
+            detailHeight += (relief - 0.5) * 1.5 * texFade${molten ? '' : ' * (1.0 - clamp(v_pattern.z, 0.0, 1.0) * 0.75)'};
             // The high points of a surface are worn smoother than its
             // hollows, and snow has a sheen stone has not.
             float sheen = ${molten ? '0.0' : 'v_pattern.z'};
@@ -499,7 +564,11 @@ export function withGroundDetail(
           float creaseSpan = dot(cpx, cpx) + dot(cpy, cpy);
           float curvature = (dot(dFdx(creaseN), cpx) + dot(dFdy(creaseN), cpy)) / max(creaseSpan, 1e-14);
           float creaseNear = 1.0 - smoothstep(0.03, 0.25, detailDistance);
-          detailCrease = 1.0 - clamp(-curvature * 0.0012, 0.0, 0.4) * creaseNear;
+          // Held shallower, and mostly off a cliff: the curvature is a
+          // difference of vertex normals across a pixel, and on a sheer
+          // face's long thin triangles it jumped from quad to quad into
+          // dark specks.
+          detailCrease = 1.0 - clamp(-curvature * 0.0012, 0.0, 0.25) * creaseNear * (1.0 - 0.6 * cliff);
         }`,
       )
       .replace(
