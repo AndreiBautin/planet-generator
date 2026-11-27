@@ -3247,3 +3247,27 @@ A proposed cell-edge warp was rejected because the existing carried-pattern
 correlation test regressed. Crust boundaries consequently remain stylized and
 polygonal. Native Chrome showed changing orange bands on `wmfc5fy` and a rendered
 shore on `h999999`; this is a procedural material, not a fluid simulation.
+
+### Organic lava and one-way material transport
+
+The previous field's half-cycle triangle blend cancelled the weighted sample
+age for a locally linear pattern. Fine nonlinear cracks could pass the short
+height-correlation test while coarse crust remained nearly stationary or
+rewound over longer intervals. The replacement uses a one-way cruise with a
+shorter, spatially staggered renewal handoff; longer cruise regressions must
+check the crust itself as well as height. Static hot lanes describe where
+flow runs, not the motion of the skin moving through them.
+
+Warped, rotated noise replaces the large Voronoi plates. Cooling islands,
+torn cracks and ropy folds share that field, with pixel and mesh filters kept
+separate. The material adapter caps emissive gain locally, retains rough
+basalt shading, and carries a fine cooling film through the same current and
+read-point helper. Its normal relief is small and shore-faded; it adds no
+geometry. Stream stretch is bounded by the film's filtering scale. Near-pool
+occlusion fades out before orbit to avoid drawing artificial contour bands.
+
+The shore adapter now mixes fine and coarse sheet depth with the terrain's
+morph, using that value for both vertex lift and fragment bump. Terrain,
+seed generation, other worlds' materials and the shared post grade are
+unchanged. This is still prescribed material flow and local renewal, without
+a mass/heat solver, cooling history or accumulated new rock.

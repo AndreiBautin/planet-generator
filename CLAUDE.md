@@ -239,6 +239,12 @@ decision, in the commit message.
   Fade the bump at the shore too. Analytic pixel footprints keep derivatives
   out of the height later differentiated for normals. Numeric mirrors test
   rules; they do not compile GLSL or guarantee float32 pixel agreement.
+- Lava shore relief must use the depth of the ground currently drawn:
+  `mix(depth, coarseDepth, terrainMorphAt(position))`, for both vertex lift
+  and fragment bump. The water sheet already carries both depths and the
+  morph attributes. Using fine depth alone can expose raised crust while
+  a coarse parent or stitched edge is still drawn. Keep this in the lava
+  adapter; do not change the seed's terrain or add another attribute.
 - **Tone mapping is AgX at exposure 1.15 with a mild grade.** Judge exposure
   at a low sun over sand or snow. No film grain: a fixed per-pixel hash
   reads as noise on a moving picture.

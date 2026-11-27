@@ -53,13 +53,28 @@ This is a bounded local weather effect, without a terrain-contact simulation.
 
 A molten sea follows `water-sheet.ts` through `scene.ts`'s `terrainFor` into
 `withLavaDetail` in `lava-detail.ts`. `lava-flow.ts` supplies the tangent current,
-fixed hot lanes and locally flow-mapped crust/heat. Its derivative-free GLSL
+fixed hot lanes and locally flow-mapped crust/heat. Organic, warped noise
+shapes cooling islands and torn cracks instead of Voronoi cell borders. Its derivative-free GLSL
 is inserted after the common noise functions in both shader stages. Vertices
 take bounded lift, filtered by the live terrain split angle and the sheet's
 depth over its floor; the fragment reads the same field at a pixel footprint
 for normals, crust roughness and the heat-to-emission ramp. The molten branch
 of `ground-detail.ts` keeps the land's channel and pool masks and reads this
 heat field instead of running a separate world-axis texture scroll.
+
+Lava's shore fade uses the same parent-depth interpolation as the ground's
+level-of-detail transition. `withLavaDetail` binds `TERRAIN_MORPH`, reads the
+sheet's existing `coarseDepth`, and computes `lavaShoreDepth` using
+`terrainMorphAt(position)`. That single value feeds both vertex lift and the
+fragment depth varying. The whole and quarter water meshes already carry the
+required attributes; the change adds no geometry attribute or seed input.
+
+The lava adapter caps the palette's emissive gain locally, keeps rough basalt
+readable, and uses the shared current and `lavaTier` to carry a finer cooling
+film. That film affects emission and a small, shore-faded normal relief only;
+it adds no geometry. Its analytic footprint includes the stream-aligned
+stretch, and it fades away before orbit. This material adjustment does not
+change the common post-processing exposure or other world's water shaders.
 
 `main.ts` is long for the same reason: it is the one place that holds the
 seed, the dials, the system's home and the planet on screen, and most of

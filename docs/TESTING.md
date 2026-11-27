@@ -224,12 +224,17 @@ versus quiet orbital detail; and bounded, shore-faded, mesh-filtered lift.
 The renderer supplies the live terrain split angle, with a regression check
 that different quality settings actually change the relief filtering.
 Tuning constants are emitted into GLSL and formulas have numeric mirrors.
+Longer cruise tests check 8- and 16-second travel on several patches/phases,
+and coarse crust at a footprint that filters out cracks. Each requires enough
+nonuniform cases to prevent a vacuous pass. A renewal check requires one
+handoff per 32-second cycle and a changed coarse pattern after it. The existing
+15 current, heat, continuity and relief checks retain their original bounds.
 GPU float32 evaluation, shader compilation, convincing colours/motion and
 phone cost require separate native-renderer acceptance; the numeric tests
 do not assert shader source strings or stand in for those checks.
 
 This is prescribed material transport, with static hot lanes and two local
-flow-mapped reads. The crust subtly morphs when a read renews; it is not a
+flow-mapped reads: a 65% cruise followed by a 35% renewal handoff. The crust subtly morphs when a read renews; it is not a
 mass/heat-conserving fluid solver. Land channel masks stay fixed, pixel
 footprints use an approximate 1.2 mrad angle, and no cooling history or new
 solid terrain accumulates. The existing shoreline geometry remains the
@@ -322,3 +327,19 @@ tests cannot prove shader equivalence, GPU appearance, geometric clearance
 around every sampled rock, or mobile frame cost; those remain separate checks.
 An exported numeric model and generated GLSL share one train table, but no
 source-string test is used as a substitute for those visual checks.
+
+### Natural lava visual acceptance
+
+Use the same held close views before and after a material change:
+`wmfc5fy&shot=g,-35,35,90,4,13,-11` (hot lane) and
+`h999999&shot=g,-60,-30,90,4,13,-11` (cooling skin beside the shore).
+A successful shader compile is insufficient: reject a long straight glowing
+tile grid, smooth plastic crust, a broad featureless white strip, or a whole
+surface drifting at one speed. Check organic broken crust margins, readable
+folds/lobes, dark cooled skin against orange exposed melt, and locally carried
+motion over more than one renewal period. Also inspect orbit for minification
+sparkle, the existing depth-faded shore for protrusion, and a frozen/temperate
+world for common-shader regressions. Keep the view and time-of-day consistent
+when judging a lighting adjustment; dimming alone does not fix the geometry
+of a material pattern. These are native renderer observations, deliberately
+not represented by source-string assertions or a synthetic CPU image.

@@ -20,7 +20,7 @@
  * - **The skin is noise, not cells.** Cooling crust is a warped sum of three
  *   carried octaves of value noise, each turned off the lattice's axes: where
  *   it is thin the melt shows in irregular pools, with a dull red rim where
- *   the crust is thinning. Cracks are the level lines of two further warped
+ *   the crust is thinning. Cracks are the level lines of three further warped
  *   octaves, narrow and broken into stretches, so the crust reads as torn
  *   skin rather than a tiled grid of glowing polygons.
  * - **Flow-aligned grain.** The stream function is constant along a
@@ -28,8 +28,8 @@
  *   the cracks, and more the fine ropes, are drawn out along the current.
  * - **Carried by flow mapping, cruise then a short handoff.** Each pattern
  *   is read where the current has carried it from its epoch's start: for
- *   the first three quarters of a cycle that one read alone is shown, so
- *   everything rides the current; over the last quarter the next epoch's
+ *   the first 65% of a cycle that one read alone is shown, so
+ *   everything rides the current; over the last 35% the next epoch's
  *   read (fresh pattern) fades in, and at the wrap it is the read shown.
  *   All three tiers (skin, cracks, ropes) share the cycle and its phase, so
  *   a stretch of sea renews once a cycle rather than some scale always
@@ -86,8 +86,8 @@ const RENEW_JUMP_COARSE = 0.006
 const HANDOFF = 0.35
 /**
  * Seconds of travel counted into the footprint: a crack narrower than the
- * melt moves in a few frames (an eighth of a second) is drawn as wide as that travel, so it
- * glides rather than flickers, the same way a far one is widened and dimmed.
+ * melt moves in an eighth of a second is drawn as wide as that travel,
+ * so it glides rather than flickers, the same way a far one is widened and dimmed.
  */
 const LAVA_SMEAR = 1 / 8
 /** Scale of the static field that staggers the renewal over the sea. */
