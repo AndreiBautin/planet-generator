@@ -93,6 +93,37 @@
         line-height: 1.05;
         letter-spacing: -0.015em;
       }
+      .portfolio-return {
+        display: inline-flex;
+        align-items: center;
+        min-height: 36px;
+        gap: 9px;
+        padding: 0 12px;
+        border: 1px solid var(--edge);
+        border-radius: 10px;
+        background: var(--glass);
+        backdrop-filter: var(--blur);
+        margin-bottom: 4px;
+        color: var(--dim);
+        font-size: 11px;
+        text-decoration: none;
+        pointer-events: auto;
+      }
+      .portfolio-return::before {
+        content: '';
+        width: 7px;
+        height: 7px;
+        border-left: 1px solid currentColor;
+        border-bottom: 1px solid currentColor;
+        transform: rotate(45deg);
+      }
+      .portfolio-return:hover {
+        color: var(--ink);
+      }
+      .portfolio-return:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 4px;
+      }
       /* A new world's name arrives rather than being swapped in. */
       .title h1.arrived {
         animation: arrive 900ms var(--ease) both;
@@ -839,9 +870,9 @@
 
       .dock {
         position: fixed;
-        left: var(--gutter);
-        right: var(--gutter);
-        bottom: max(16px, env(safe-area-inset-bottom));
+        left: max(5vw, env(safe-area-inset-left));
+        right: max(5vw, env(safe-area-inset-right));
+        bottom: max(68px, env(safe-area-inset-bottom));
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -852,35 +883,38 @@
         pointer-events: auto;
       }
       .actions {
-        display: flex;
-        gap: 2px;
-        padding: 4px;
-        border-radius: 22px;
-        border: 1px solid var(--edge);
-        border-top-color: var(--edge-top);
-        background: var(--glass);
-        backdrop-filter: var(--blur);
-        -webkit-backdrop-filter: var(--blur);
-        box-shadow: var(--shadow);
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        width: 100%;
+        gap: 25px;
       }
       .actions button {
         min-height: 44px;
-        border-radius: 18px;
-        border-color: transparent;
+        min-width: 0;
+        border-radius: 0;
+        border: 0;
+        border-top: 1px solid var(--edge-top);
         background: transparent;
         backdrop-filter: none;
         -webkit-backdrop-filter: none;
         box-shadow: none;
-        color: rgba(238, 241, 247, 0.86);
+        color: var(--dim);
+        text-align: left;
+        font: 500 13px var(--mono);
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
       }
       @media (hover: hover) {
         .actions button:hover {
-          background: rgba(255, 255, 255, 0.08);
+          background: transparent;
+          border-top-color: var(--accent);
           color: var(--ink);
         }
       }
       .actions button[aria-pressed='true'] {
-        background: var(--accent-soft);
+        background: transparent;
+        border-color: transparent;
+        border-top-color: var(--accent);
         color: var(--accent);
       }
       button {
@@ -1005,17 +1039,24 @@
       button[aria-pressed='true'] {
         border-color: var(--accent);
       }
-      /* Four buttons at 375 pixels: a label that wraps doubles a button's
-         height, and "New planet" did once Fly became the wider "Land". */
+      /* Keep the five labels on one baseline, including Fly becoming Land. */
       .actions button {
-        padding: 0 12px;
+        padding: 14px 0 0;
         white-space: nowrap;
       }
       /* Five buttons across a phone: closer together, so the bar fits a
          375-pixel screen without scrolling sideways. */
       @media (max-width: 420px) {
+        .dock {
+          bottom: max(40px, env(safe-area-inset-bottom));
+        }
+        .actions {
+          gap: 12px;
+        }
         .actions button {
-          padding: 0 10px;
+          padding: 12px 0 0;
+          font-size: 9px;
+          letter-spacing: 0.02em;
         }
       }
       .primary,
@@ -1413,6 +1454,13 @@
       <span class="splash-line"></span>
     </div>
     <header class="title">
+      <a
+        id="portfolio-return"
+        class="portfolio-return"
+        href="https://andreibautin.github.io/#terra"
+        aria-label="Return to TERRA in the portfolio"
+        >Portfolio</a
+      >
       <p class="terra-brand">TERRA <span>Procedural planet explorer</span></p>
       <h1 id="name">&nbsp;</h1>
       <p><span id="kind"></span><span class="dot">·</span><span class="seed" id="seed"></span></p>
@@ -1440,7 +1488,7 @@
       </section>
       <nav class="actions" aria-label="Planet">
         <button type="button" id="tune" aria-pressed="false" aria-controls="dials">Tune</button>
-        <button type="button" id="new" class="primary">New planet</button>
+        <button type="button" id="new">New planet</button>
         <button type="button" id="fly" aria-pressed="false">Fly</button>
         <button type="button" id="tour" aria-pressed="false">Tour</button>
         <button type="button" id="share">Share</button>

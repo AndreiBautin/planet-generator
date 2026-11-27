@@ -1,5 +1,19 @@
 # History
 
+## 2026-11-26 — Portfolio return
+
+The HUD's Portfolio link returns in the same tab to the TERRA project scene
+(`#terra`), not the portfolio welcome. `ui/portfolio.ts` selects port 4357 only
+from this app's exact HTTP loopback origin on port 5185; hosted visits use the
+published portfolio. It does not inspect referrers, accept arbitrary return URLs,
+or change planet/atlas state. The anchor exists before graphics start.
+URL tests cover local hosts, hosted use and lookalike origins. Native navigation
+and fullscreen retention require separate browser acceptance.
+The return control pairs an arrow with a restrained glass button. The five
+existing planet actions use the portfolio's wide, thin-rule selector layout
+instead of the former central pill; handlers and pressed-state semantics stay
+the same, with compact spacing on narrow phones.
+
 ## 2026-11-25 — TERRA display identity
 
 Renamed the visible application, splash, document title and installable app to

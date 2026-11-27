@@ -13,6 +13,7 @@ import { startScene } from '@/render/scene'
 import { logger, setLogLevel } from '@/shared/logger'
 import { attachGestures } from '@/ui/controls'
 import { attachHud } from '@/ui/hud'
+import { portfolioHref } from '@/ui/portfolio'
 import { keyAction } from '@/ui/keys'
 import { attachIdle } from '@/ui/idle'
 import { attachSliders } from '@/ui/sliders'
@@ -49,6 +50,9 @@ import { loadAtlas, saveAtlas } from '@/ui/atlas-store'
  * one that owns the state — which planet, at which dials.
  */
 const { config, warnings } = readConfig()
+document
+  .querySelector<HTMLAnchorElement>('#portfolio-return')
+  ?.setAttribute('href', portfolioHref(window.location))
 const buildLabel = document.getElementById('build')
 // Shown in development and with ?stats; a visitor has no use for it.
 if (buildLabel !== null) {
