@@ -77,6 +77,22 @@ shared. Nothing else would notice. So:
 Generation tests run in Node — no DOM, no WebGL — which also keeps the layer
 honest about not reaching for either.
 
+## Natural-world composition
+
+`render/scenery.test.ts` checks the real worker map output against the legacy
+map pixels while requiring no town markers; it samples real ground patches at
+settlement sites to require no fields and restored natural cover, and constructs
+the desert renderer to keep pools and palms without caravan meshes. These checks
+preserve the generator's existing seeded output while changing what the showcase
+composes. The scene also gates the built-feature worker request and aircraft
+construction at that same internal policy.
+
+Tree geometry checks cover bounds, triangle budgets, matching morph attributes,
+material tags, outward trunk faces and per-patch GPU attribute ownership. They
+cannot establish whether foliage looks convincing, whether LOD transitions are
+pleasant or whether a phone sustains the frame rate; those require native visual
+and device review.
+
 ## What is deliberately not tested, and why
 
 - **Rendering.** Whether a shader looks right is a judgement made by eye in

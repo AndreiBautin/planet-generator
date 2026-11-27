@@ -9,7 +9,6 @@ import { bakeMap } from '@/generation/world-map'
 import { Deserts } from './deserts'
 import { patchAt } from './patches/cube'
 import { samplePatch } from './patches/patch-data'
-import { SCENERY } from './scenery'
 import { answer } from './work'
 
 const seed = parseSeed('83tzj46')
@@ -17,10 +16,6 @@ if (seed === undefined) throw new Error('test seed must parse')
 const planet = createPlanet(seed)
 
 describe('the natural world, with nothing built', () => {
-  it('draws no built world', () => {
-    expect(SCENERY.built).toBe(false)
-  })
-
   it('leaves the towns off the map, and the map otherwise as it was', () => {
     const legacy = bakeMap(planet, 64)
     // The generation still places towns: the planet is the same planet.

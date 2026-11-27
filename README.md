@@ -11,17 +11,16 @@ seed, so the same link always opens the same world, on any device.
 
 ## What is in a world
 
-From orbit: clouds with lit tops and shaded flanks that the winds carry
-round, a terminator with the towns' lights coming on behind it, moons
-with their phases and eclipses, rings that shadow the ground, an aurora
-in polar night, and a sun with a disc and a glare. On the ground: woods of
-ragged conifers and broadleaves that turn with the seasons, villages of
-eaved houses with lit windows, harbours with ships riding a six-train
-swell, rivers that flow and fall, pack ice standing in floes, lava seas of
-crusted plates over glowing seams, herds, flocks, caravans, balloons,
-lighthouses, ruins — and weather you fly through: rain, snow, lightning
-with its bolt, rainbows, valley mist at dawn, and moonlight on the night
-side.
+TERRA focuses on the natural world. From orbit: wind-driven clouds, the
+terminator, moons with phases and eclipses, rings that shadow the ground,
+auroras and a sun with a disc and glare. On the ground: seasonal conifers and
+broadleaves, rivers and waterfalls, pack ice, lava crust over glowing seams,
+oases and palms, herds and flocks. Fly through rain, snow, lightning, rainbows,
+dawn mist and moonlight, or dive below the waves to reefs, kelp and fish.
+
+The showcase draws no settlements, farm fields, vehicles or artificial night
+lights. Their older procedural modules remain in the source; the renderer's
+composition in `src/render/scenery.ts` leaves them out.
 
 ## On a phone
 
