@@ -2948,3 +2948,46 @@ no shader errors. This is not acceptance of the reporter's exact lake
 (no link supplied), all LOD transitions, every river geometry, or phone
 performance. Angular whitewater and the previously documented cliff
 speckling remain outside this narrow fix.
+
+## Creek flow and slope lighting (2026-11-27)
+
+The creek at `?seed=83tzj46&shot=g,-3.1954,129.1,58,4,13,-11`
+read as a white strip laid on the bank. `water-detail.ts` now uses the
+existing downhill current to carry stream ripples as well as foam.
+Still pools have softer ripples; fast reaches keep visible water between
+broken foam patches, fading foam at the bank. Stream body colour is a
+restrained green, with less sky wash and clearcoat. Ocean and ice terms
+keep their existing masks.
+
+The two flow phases sample the same noise field with fixed offsets and a
+smooth blend. Previously changing noise seeds at a cycle boundary popped
+the visible phase. Blend contrast is normalised to reduce cyclic foam
+pulsing, and filtering reads the actual flow-coordinate pixel footprint,
+including direction changes at bends. Stream roughness is applied before
+the distant roughness floor. Ice derivatives are computed outside its
+conditional branch. Grok reviewed the phase/asset approach; Claude
+reviewed GLSL scope and identified filtering and roughness issues before
+these corrections. Neither reviewer performed browser acceptance.
+
+`patches/water-sheet.ts` derives smooth inland normals from adjacent wet
+levels, extrapolating the local level over dry neighbours instead of
+following the hidden sheet below the bank. The vertex shader preserves
+these inland normals; it previously replaced them with radial ocean
+normals. The numerical tests check an inclined plane and independence
+from a dry neighbour's artificial hidden level. Water positions, terrain,
+seed pins, resource composition and collision surfaces are unchanged.
+
+Native Chrome reviewed the creek and its adjacent lake at the above shot,
+and frozen water at `?seed=9tcwfzj&shot=g,45,-180,90,8,13,-10`.
+The creek remained visible with less broad white coverage and slope
+lighting. The native Console showed no shader errors. The final creek
+view was restored. These observations do not measure temporal variance
+or phone cost. The river channel and its bank remain angular; local
+water/terrain panes and the earlier cliff-speckling report are not claimed
+solved by this material change. This is an animated shader over generated
+hydrology, not a full fluid simulation.
+
+Blender is suitable for future reusable shoreline meshes or baked tileable
+normal/foam maps. A fluid bake for each generated seed would not scale;
+course, depth, current and placement stay procedural. No Blender asset,
+new dependency, texture download or external paid service was added here.

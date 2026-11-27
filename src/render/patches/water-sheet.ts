@@ -80,6 +80,49 @@ export function waterSheetOf(patch: {
     positions[vertex * 3 + 1] = (y / length) * surface
     positions[vertex * 3 + 2] = (z / length) * surface
   }
+  const slopedNormals = normals.slice()
+  // Inland water follows a sloping channel, not a sphere. Smooth normals
+  // from the sheet's neighbouring wet levels keep a cascade from being lit
+  // as horizontal water. Dry extensions are artificial, below the bank:
+  // extrapolate the local level over those, rather than bending towards them.
+  for (let j = 0; j < side; j += 1) {
+    for (let i = 0; i < side; i += 1) {
+      const vertex = j * side + i
+      if ((patch.dry[vertex] ?? 0) !== 0 || (inland[vertex] ?? 0) === 0) continue
+      const level = patch.water[vertex] ?? SEA_RADIUS
+      const point = (ni: number, nj: number): readonly [number, number, number] => {
+        const near = nj * side + ni
+        const radius = (patch.dry[near] ?? 0) === 0 ? (patch.water[near] ?? level) : level
+        return [
+          (normals[near * 3] ?? 0) * radius,
+          (normals[near * 3 + 1] ?? 0) * radius,
+          (normals[near * 3 + 2] ?? 0) * radius,
+        ]
+      }
+      const left = point(Math.max(0, i - 1), j)
+      const right = point(Math.min(side - 1, i + 1), j)
+      const below = point(i, Math.max(0, j - 1))
+      const above = point(i, Math.min(side - 1, j + 1))
+      const ax = right[0] - left[0],
+        ay = right[1] - left[1],
+        az = right[2] - left[2]
+      const bx = above[0] - below[0],
+        by = above[1] - below[1],
+        bz = above[2] - below[2]
+      const nx = ay * bz - az * by,
+        ny = az * bx - ax * bz,
+        nz = ax * by - ay * bx
+      const length = Math.hypot(nx, ny, nz)
+      if (length > 1e-12) {
+        slopedNormals.set([nx / length, ny / length, nz / length], vertex * 3)
+      }
+    }
+  }
+  for (let vertex = grid; vertex < count; vertex += 1) {
+    const from = hangs[vertex - grid] ?? 0
+    slopedNormals.set(slopedNormals.subarray(from * 3, from * 3 + 3), vertex * 3)
+  }
+  normals.set(slopedNormals)
   // A dry vertex's sheet is held under its own ground, above the sea's
   // level wherever the ground is, and read as a lake for it: every
   // triangle on a coast then blended sea and lake water, and the

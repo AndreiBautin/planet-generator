@@ -189,3 +189,15 @@ This verifies composition data, not WebGL output. Native Chrome checked
 the documented lake and a short flight, with no Console shader errors;
 all transitions, the user's unidentified lake and phone cost remain
 unchecked.
+
+### Creek shading (2026-11-27)
+
+`water-sheet.test.ts` checks inland normals against a known inclined plane
+and checks that changing a neighbouring dry extension's hidden height
+does not tilt the water. The previous radial normals fail the plane test.
+The normal work stays in the patch worker. Shader numeric guards remain
+covered by `shader-pow.test.ts`; those tests do not compile GLSL.
+Native Chrome rendered the documented creek and frozen sea and showed no
+Console shader errors. Ripples and foam are judged visually, without
+asserting screenshots or duplicating shader code in a unit test. Exact
+motion quality, every LOD seam and phone performance remain unmeasured.

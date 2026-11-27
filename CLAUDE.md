@@ -166,6 +166,11 @@ decision, in the commit message.
   including quarter meshes. `shore-level.ts` keeps inland dry extensions
   below ground; track a neighbouring sea separately from a higher river
   spill so river mouths retain the sea-level clearance ramp. `inland` is settled from wet neighbours.
+- **Inland water normals follow wet levels** (`water-sheet.ts`), never the
+  hidden dry bank extension. Preserve them in the water vertex shader:
+  replacing them with radial swell normals flattens cascades. Stream noise
+  filters by its flow-coordinate footprint, and phase offsets stay fixed
+  across wraps; changing the noise seed popped the visible phase.
 - **The swell is one table** (`swell.ts`): the water shader is generated
   from it and ships ride it by `swellHeaveAt`. Its steepnesses are held
   short of folding by `swell.test.ts`.

@@ -79,7 +79,7 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
             heave += A * s;
             span += A;
           }
-          objectNormal = normalize(east * nx + up * ny + north * nz);
+          objectNormal = normalize(mix(east * nx + up * ny + north * nz, objectNormal, inland));
           // Where the surface is squeezed the crest is breaking.
           v_jac = ny;
           v_heave = span > 0.0 ? heave / span : 0.0;
@@ -178,23 +178,37 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
         float run = length(v_current);
         vec3 runDir = run > 1e-4 ? v_current / run : vec3(0.0);
         vec3 flowP = (vDetailPosition - runDir * dot(vDetailPosition, runDir) * 0.7) * 2600.0;
-        float cycle = detailTime * 0.3;
+        float streamDetail = 1.0 - smoothstep(0.15, 0.65, length(fwidth(flowP)));
+        float stream = smoothstep(0.02, 0.3, run) * v_inland * (1.0 - smoothstep(0.4, 0.9, v_ice));
+        // A shallow stream reads through its bed with a restrained green
+        // body colour, rather than inheriting the open sea's bright blue.
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.16, 0.14), stream * 0.65);
+        float cycle = detailTime * 0.22;
         float phaseA = fract(cycle);
         float phaseB = fract(cycle + 0.5);
-        float toB = abs(2.0 * phaseA - 1.0);
-        vec3 carry = v_current * 2.6;
-        float rippleA = detailNoise(flowP - carry * phaseA + 3.1 * floor(cycle));
-        float rippleB = detailNoise(flowP - carry * phaseB + 7.3 * floor(cycle + 0.5));
-        float ripple = mix(rippleA, rippleB, toB);
+        float toB = smoothstep(0.0, 1.0, abs(2.0 * phaseA - 1.0));
+        vec3 carry = v_current * 0.78;
+        float rippleA = detailNoise(flowP - carry * phaseA);
+        float rippleB = detailNoise(flowP - carry * phaseB);
+        // The same noise field at two downstream offsets. Changing its
+        // seed at a wrap popped the other phase while fully visible;
+        // unrelated seeds looked like boiling instead of flowing.
+        float flowEnergy = sqrt(max(toB * toB + (1.0 - toB) * (1.0 - toB), 0.5));
+        float streamRipple = clamp(0.5 + (mix(rippleA, rippleB, toB) - 0.5) / flowEnergy, 0.0, 1.0);
+        float ripple = mix(0.5, streamRipple, streamDetail);
         // Bright streaks running down a river, near to.
-        diffuseColor.rgb += vec3(0.07, 0.08, 0.08) * smoothstep(0.55, 0.85, ripple) * min(run, 1.0) * v_inland * seaNear;
+        diffuseColor.rgb += vec3(0.025, 0.035, 0.03) * smoothstep(0.55, 0.85, ripple) * min(run, 1.0) * v_inland * seaNear;
         float tumble = run > 1e-4 ? ripple : detailNoise(vDetailPosition * 2600.0 + drift * 9000.0);
         float tear = detailNoise(vDetailPosition * 900.0 - drift * 5000.0);
         float rapid = v_rapids * (1.0 - smoothstep(0.4, 0.9, v_ice));
         // Aerated water between the streaks, paler and greener than a pool.
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.72, 0.72), rapid * 0.35);
-        float whitewater = rapid * 0.9 * smoothstep(0.78 - rapid * 0.3, 0.98 - rapid * 0.2, tumble * 0.6 + tear * 0.6);
-        foam = max(foam, mix(whitewater, rapid * 0.6, 1.0 - seaNear));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.72, 0.72), rapid * 0.16);
+        // Broken ribbons over the fast reaches, with visible water between
+        // them. The old distant floor painted every rapid as a white lid.
+        float foamRibbon = smoothstep(0.57, 0.82, tumble) * smoothstep(0.3, 0.75, tear);
+        float whitewater = rapid * mix(0.08, foamRibbon * 0.78, streamDetail);
+        float bankContact = smoothstep(0.0, 0.00006, v_depth);
+        foam = max(foam, whitewater * bankContact * smoothstep(0.02, 0.3, run));
         float white = clamp(foam + caps, 0.0, 1.0);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.95, 0.97), white);
         diffuseColor.a = mix(diffuseColor.a, 0.95, white);
@@ -207,12 +221,12 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
         // not mirror the sky.
         float packIce = smoothstep(0.9, 1.0, v_ice);
         float iceRel = 0.0;
+        float iceFootprint = length(fwidth(vDetailPosition));
         if (packIce > 0.0) {
           // The floes the vertices were raised by, faded to their average
           // from orbit where a pixel spans a lead; their tops snow-bright,
           // their rims and the ridges between them the blue of old ice,
           // and the leads the dark water they are.
-          float iceFootprint = length(fwidth(vDetailPosition));
           float seen = 1.0 - smoothstep(0.04, 0.18, iceFootprint * 600.0);
           iceRel = iceRelief(vDetailPosition, iceFootprint);
           float floe = smoothstep(0.1, 0.4, iceRel);
@@ -241,7 +255,9 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
           vec3 bounced = reflect(normalize(-vViewPosition), normal);
           float rise = clamp(dot(bounced, normalize(v_up)), 0.0, 1.0);
           vec3 mirrored = mix(seaSky, seaZenith, smoothstep(0.0, 0.45, rise));
-          totalEmissiveRadiance += mirrored * mirror * (1.0 - white);
+          // Flowing shallow water keeps its body colour between glints;
+          // a broad sky reflection used to bleach the whole creek.
+          totalEmissiveRadiance += mirrored * mirror * (1.0 - white) * (1.0 - stream * 0.45);
           diffuseColor.a = mix(diffuseColor.a, 1.0, mirror * 0.85);
           // Light through the crests: a wave between the eye and the sun
           // glows green-turquoise along its top, which is what makes the
@@ -271,10 +287,14 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
           // so they streak as wind-blown water does rather than pebbling.
           vec3 along = normalize(cross(normalize(vDetailPosition), vec3(0.0, 1.0, 0.0)) + vec3(1e-4, 0.0, 0.0));
           vec3 streaked = vDetailPosition + along * dot(vDetailPosition, along) * 2.5;
-          float ripple =
+          float oceanRipple =
             (detailNoise(vDetailPosition * 900.0 + swell) +
               detailNoise(vDetailPosition * 2200.0 - swell * 1.7) * 0.6 +
               detailNoise(streaked * 5200.0 + swell * 3.0) * 0.35 * (1.0 - smoothstep(0.004, 0.03, seaDistance))) * seaNear * (1.0 - smoothstep(0.4, 0.9, v_ice));
+          // Reuse the downstream-advected field for stream normals, instead
+          // of applying the ocean's wind to a narrow creek. Still pools
+          // retain a much softer ripple; all fine detail filters by pixel span.
+          float waterRipple = mix(oceanRipple * mix(1.0, 0.28, v_inland), streamRipple * streamDetail * 0.65, stream);
           // The floes' relief is lit as relief: their rims, ridges and
           // hummocks take the sun and throw shade, from screen derivatives
           // of the same height the vertices were raised by.
@@ -284,7 +304,7 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
           normal = detailBump(
             -vViewPosition,
             normal,
-            vec2(dFdx(ripple), dFdy(ripple)) * 0.6 + iceSlope,
+            vec2(dFdx(waterRipple), dFdy(waterRipple)) * 0.6 + iceSlope,
             faceDirection);
         }`,
       )
@@ -298,6 +318,7 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
           float sparkle = detailNoise(vDetailPosition * 3000.0 + vec3(detailTime * 1.1, -detailTime * 0.8, detailTime * 0.5) * 0.004);
           float glassy = seaNear * (1.0 - smoothstep(0.9, 1.0, v_ice));
           roughnessFactor = mix(roughnessFactor, 0.11 + 0.2 * sparkle, glassy * 0.85);
+          roughnessFactor = mix(roughnessFactor, 0.2 + 0.22 * white, stream * streamDetail);
           // From afar a pixel spans many waves facing every way, so the sea
           // is rougher there: the sun's glint is a broad soft sheen, as it
           // is on a real ocean from orbit, not a hard white spot.
@@ -311,7 +332,7 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
         '#include <lights_physical_fragment>',
         /* glsl */ `#include <lights_physical_fragment>
         #ifdef USE_CLEARCOAT
-          material.clearcoat *= 1.0 - packIce;
+          material.clearcoat *= (1.0 - packIce) * (1.0 - stream * 0.65);
           material.clearcoatRoughness = mix(material.clearcoatRoughness, 0.85, packIce);
         #endif`,
       )
