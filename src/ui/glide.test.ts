@@ -14,6 +14,9 @@ import {
   type Glide,
   type Vec3,
 } from './glide'
+import { createPlanet } from '@/generation/planet'
+import { parseSeed } from '@/generation/seed'
+import { canopyRadiusAt } from '@/render/patches/patch-data'
 
 const flat: Ground = () => 1
 const length = (v: Vec3): number => Math.hypot(v[0], v[1], v[2])
@@ -191,5 +194,34 @@ describe('steering', () => {
     // A second and a half after letting go, the turn is all but over.
     for (let at = 0; at < 90; at += 1) turned = advance(turned, 1 / 60, flat)
     expect(Math.abs(turned.yawRate)).toBeLessThan(0.1)
+  })
+})
+
+describe('over a real mountain range', () => {
+  // The highest ground of 83tzj46, whose ridges the fine relief draws
+  // (generation/relief.ts) and the patches and the glide share.
+  const seed = parseSeed('83tzj46')
+  if (seed === undefined) throw new Error('test seed must parse')
+  const golden = createPlanet(seed)
+  const SUMMIT_83T: Vec3 = [0.069, -0.8409, 0.5369]
+
+  it('keeps a low glide across the range above its clearance, on the real ground', () => {
+    const ground: Ground = (d) => canopyRadiusAt(golden, d)
+    // Up the range from below its summit, heading over it.
+    const from: Vec3 = [0.09, -0.86, 0.5]
+    const length = Math.hypot(...from)
+    const position: Vec3 = [from[0] / length, from[1] / length, from[2] / length]
+    const toward: Vec3 = [
+      SUMMIT_83T[0] - position[0],
+      SUMMIT_83T[1] - position[1],
+      SUMMIT_83T[2] - position[2],
+    ]
+    let glide = pinchGlide(startGlide(position, toward, ground), 100)
+    let lowest = Number.POSITIVE_INFINITY
+    for (let frame = 0; frame < 900; frame += 1) {
+      glide = advance(glide, 1 / 30, ground)
+      lowest = Math.min(lowest, glide.eye - ground(glide.position))
+    }
+    expect(lowest).toBeGreaterThanOrEqual(0.0025 - 1e-9)
   })
 })

@@ -79,9 +79,10 @@ decision, in the commit message.
   trees use the 60-triangle model.** `VisibleGroup` skips hidden children
   in `updateMatrixWorld` — use it for anything that parks thousands of
   hidden objects.
-- **The near tree is sculpted, the far one a lathe** (`forest.ts`):
-  `treeBough.x` says how much of `TREE_PLACE`'s ragging a vertex takes
-  (0.3 near, 1 far) and `treeBough.y` its bough. Both models must carry
+- **Both tree models are sculpted by `treeModel`** (`forest.ts`): near and far
+  share crown shapes and bough ids, the far one closed at 60 triangles.
+  `treeBough.x` is how much of `TREE_PLACE`'s ragging a vertex takes
+  (`FOLIAGE_RAG`, 0.3, on both) and `treeBough.y` its bough. Both must carry
   every attribute the shader reads; a new one on one goes on both.
 
 ## The ground, the trees and what stands on them
@@ -94,6 +95,15 @@ decision, in the commit message.
   straight between vertices and can stand 0.0006 over `groundRadiusAt` on a
   dune. Small models on rough ground take the highest ground near them
   (`FEEL` in `oases.ts`), or are buried.
+- **Mountains are relief plus their materials, both worker-side**: the
+  ridges are `fineReliefAt` (through `drawnHeight`, so flight agrees); snow
+  and bare stone on them are `alpineLook`/`paintAlpine` in `patch-data.ts`,
+  gated by `alpineShare` (the relief's own height mask, never molten).
+  Snow there is read from the fine relief at the vertex, not the mesh, so
+  it does not move with the level of detail. The pinned colour of a high
+  snowfield is mostly highland: it must be painted, or the snow photo is
+  tinted brown or pink. `mountain.test.ts` pins lowland, dune and molten
+  patches bit for bit.
 - **Split only what is seen, a step at a time** (`selectLeaves` with the
   view cone; ask for one level below what is drawn, not the leaf). Patches
   ahead of the camera first (`aheadOf`).

@@ -1,5 +1,68 @@
 # History
 
+## 2026-11-27 — The ranges drawn as rock and snow, not tinted hills
+
+Integrates the highland relief below (Grok's `08b5816`, cherry-picked here
+as `bff4c17`) through the real patch sampler; no change to the relief
+asset itself. The drawn mesh, `groundRadiusAt`, `floorRadiusAt` and
+`canopyRadiusAt` all go through `drawnHeight`, so the new ridges reach the
+glide, the dive floor and everything grounded with no second path.
+
+What the source showed. On every acceptance seed 68–100 % of ground above
+height 0.45 is the snow biome, and there the pinned `surfaceAt` colour is
+mostly the palette's highland (sRGB 0.42, 0.35, 0.27 on `83tzj46` and
+`2257afq`): the ground shader tints its snow photograph by that vertex
+colour, so a snowy range drew as a smooth brown-pink hill. Rock on a steep
+face took the palette's highland and peak, saturated as the hill.
+
+What changed, all in `patch-data.ts`, worker-side, only where
+`alpineShare` (the relief's own 0.18–0.55 height mask, never molten, never
+sea) is open:
+
+- `alpineLook`: snow lies in a range's hollows and is scoured off its
+  crests, read from the fine relief at the vertex (gully under 0.3–0.65,
+  crest over 0.65–1.15), not from the mesh, so a point has the same snow at
+  every level of detail. Below the snow line, cold sheltered flat ground
+  holds snow down to warmth −0.16, never in a wood or on a steep face.
+  What the wind bares becomes stone.
+- `paintAlpine`: snow is painted the palette's ice (×0.92), and bare stone
+  is greyed 45 % towards its own luminance, the same warm grey the shader's
+  cliffs use.
+- No new vertex attribute, uniform, shader code, dial or exposure change.
+
+Measured at the summits, 32 segments (`control/claude-probe-grok.txt`):
+
+| site                              | steep > 0.06 before → after | snowy-summit mean colour | saturation  |
+| --------------------------------- | --------------------------- | ------------------------ | ----------- |
+| `9tcwfzj` L9, 0.015,−0.053,0.999  | 0.00 → 0.60                 | 0.335 → 0.624            | 0.26 → 0.13 |
+| `83tzj46` L9, 0.069,−0.841,0.537  | 0.48 → 0.83                 | 0.298 → 0.363            | 0.24 → 0.14 |
+| `83tzj46` L7                      | 0.51 → 0.54                 | 0.289 → 0.510            | 0.24 → 0.08 |
+| `aaangxg` L9, −0.659,0.656,−0.368 | 0.84 → 1.00                 | 0.164 → 0.200            | 0.87 → 0.58 |
+
+The steep share is the relief's work; colour and saturation are this
+pass. Patch build cost on mountain ground was within run-to-run noise.
+
+Native parent review checked the combined result in Chrome at
+`83tzj46`, `shot=g,-2.5,-112.5,0,40,13,-8`, against the same pre-pass
+viewpoint: sharper peaks and branching gullies, with snow now white and
+rock exposed along the ridges. A second frozen-world view, `9tcwfzj`,
+`shot=g,-3.06,0.86,45,25,13,-8`, showed a distinct snowy ridge chain.
+These are desktop still-view checks; phone performance and continuous
+flight/LOD transitions remain unchecked visually. Automated checks cover
+shared ground sampling, edge agreement and a real-ground glide.
+
+Limitations. `2257afq`'s highest point is a
+dome at every relief scale (fine relief 0.34–0.36 across a level-9 patch),
+so it stays a smooth white summit — a property of the site, not a defect.
+`aaangxg`'s summit is now all rock (orange-grey). The parent integration limits the relief snow band to the mountain mask
+and restores the complete previous lowland and molten fields
+(`relief.test.ts`), including cold lowland near the snow line. Lowland,
+dune and molten patch digests also remain identical (`mountain.test.ts`).
+Close up, ridge structure is only
+as fine as the relief's highest octave (wavelength ~0.03 rad): a level-9
+patch spans 0.003 rad, so the closest views show faces and gullies, not
+crags.
+
 ## 2026-11-27 ? Keep the mountain pass inside its landform boundary
 
 The parent review compared the relief asset against `85ac8c4`, including

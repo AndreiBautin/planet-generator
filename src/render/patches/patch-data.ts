@@ -212,6 +212,7 @@ export function samplePatch(planet: Planet, key: PatchKey, segments: number): Pa
   const normals = new Float32Array(vertexCount(segments) * 3)
   const colours = new Float32Array(vertexCount(segments) * 3)
   const heights = new Float32Array(side * side)
+  const fines = new Float32Array(side * side)
   const surfaces: Surface[] = []
   const pattern = new Float32Array(vertexCount(segments) * 4)
   const ice = new Float32Array(vertexCount(segments) * 2)
@@ -307,6 +308,7 @@ export function samplePatch(planet: Planet, key: PatchKey, segments: number): Pa
       positions[out + 1] = y * radius
       positions[out + 2] = z * radius
       heights[j * side + i] = surface.height
+      fines[j * side + i] = fine
       // How much of the sea here is ice, by the rule the floes are placed
       // by (features.ts): solid pack below freezing, thinning to open water
       // just above it.
@@ -416,6 +418,7 @@ export function samplePatch(planet: Planet, key: PatchKey, segments: number): Pa
   }
 
   const stone = fromPalette(planet.palette.highland).lerp(fromPalette(planet.palette.peak), 0.25)
+  const snowColour = fromPalette(planet.palette.ice)
   const sample = (i: number, j: number, axis: number): number =>
     wide[((j + 2) * ring + (i + 2)) * 3 + axis] ?? 0
   for (let j = 0; j <= segments; j += 1) {
@@ -453,7 +456,13 @@ export function samplePatch(planet: Planet, key: PatchKey, segments: number): Pa
         (1 - Math.min(1, (wetted[j * side + i] ?? 0) * 8))
       const here = surfaces[j * side + i]
       if (here !== undefined) {
-        const look = patternAt(planet, here, steep)
+        const look = alpineLook(
+          planet,
+          here,
+          fines[j * side + i] ?? 0,
+          steep,
+          patternAt(planet, here, steep),
+        )
         const at = (j * side + i) * 4
         // The painted canopy follows the groves the trees stand in, and
         // the ground turns stony where the rock lies, so the ground and
@@ -505,6 +514,13 @@ export function samplePatch(planet: Planet, key: PatchKey, segments: number): Pa
           colours[out] = mix(colours[out] ?? 0, stone.r, rock)
           colours[out + 1] = mix(colours[out + 1] ?? 0, stone.g, rock)
           colours[out + 2] = mix(colours[out + 2] ?? 0, stone.b, rock)
+        }
+      }
+      if (here !== undefined) {
+        const range = alpineShare(planet, here)
+        if (range > 0) {
+          const at = (j * side + i) * 4
+          paintAlpine(colours, out, snowColour, pattern[at + 2] ?? 0, pattern[at + 3] ?? 0, range)
         }
       }
     }
@@ -884,3 +900,116 @@ export function groundOf(
     (1 - smooth(0.04, 0.12, steep))
   return [needles, savanna * (1 - needles), tundra * (1 - needles), salt]
 }
+
+/** A ground pattern's four weights (`patternAt`). */
+interface Look {
+  readonly canopy: number
+  readonly sand: number
+  readonly snow: number
+  readonly stone: number
+}
+
+/**
+ * How much of a point is mountain for the drawing of it: the high-ground
+ * mask the fine relief raises its ranges by (`relief.ts`), on land, and
+ * never on a molten world, whose stone and ash are drawn their own way.
+ * Nought everywhere else, which is what keeps lowland, dunes and the sea
+ * drawn exactly as they were.
+ */
+export function alpineShare(planet: Planet, surface: Surface): number {
+  if (planet.molten || surface.height <= 0) return 0
+  return smooth(ALPINE_FROM, ALPINE_FULL, surface.height)
+}
+
+/** The height band over which ground becomes mountain (relief.ts's `mountain` mask). */
+const ALPINE_FROM = 0.18
+const ALPINE_FULL = 0.55
+/**
+ * Where on a range the fine relief puts a point, in its own units: under
+ * `SHELTER_TO` it is a gully, a hollow or the lee under a crest, where
+ * snow gathers; over `EXPOSED_FROM` a crest, which the wind scours to
+ * stone. Read off the relief itself rather than the mesh, so the same
+ * point is sheltered at every level of detail and a change of level
+ * cannot move the snow.
+ */
+const SHELTER_FROM = 0.3
+const SHELTER_TO = 0.65
+const EXPOSED_FROM = 0.65
+const EXPOSED_TO = 1.15
+
+/**
+ * The ground pattern on a mountain: snow gathered where a range shelters
+ * it and scoured off its crests, and stone wherever the snow is not.
+ *
+ * On a snowfield the crests lose some of their snow to stone, so a white
+ * range shows its spines. Below the snow line, cold hollows hold snow a
+ * little way down, so the line is ragged along the gullies rather than a
+ * contour; steep ground holds none, and nothing is laid over a wood.
+ */
+export function alpineLook(
+  planet: Planet,
+  surface: Surface,
+  fine: number,
+  steep: number,
+  look: Look,
+): Look {
+  const range = alpineShare(planet, surface)
+  if (range <= 0) return look
+  const sheltered = 1 - smooth(SHELTER_FROM, SHELTER_TO, fine)
+  const exposed = smooth(EXPOSED_FROM, EXPOSED_TO, fine)
+  const flat = 1 - smooth(0.04, 0.16, steep)
+  // Reaches a little under the snow line, where the biome is not snow.
+  const reach = 1 - smooth(-0.3, -0.16, surface.warmth)
+  const lying = reach * sheltered * flat * (1 - look.canopy)
+  const scoured = look.snow * (1 - exposed * 0.55)
+  const snow = mix(look.snow, Math.max(scoured, lying), range)
+  // What the wind took off a crest shows as stone; what snow covered of
+  // the ground beneath it, it no longer shows.
+  const bared = Math.max(0, look.snow - snow)
+  const covered = Math.max(0, snow - look.snow)
+  return {
+    canopy: look.canopy,
+    sand: look.sand * (1 - covered),
+    snow,
+    stone: Math.min(1, look.stone * (1 - covered) + bared),
+  }
+}
+
+/**
+ * A mountain vertex's colour from its pattern: snow is painted as snow and
+ * bare stone as stone. The pinned surface colour on a high snowfield is
+ * mostly the palette's highland (`surfaceAt`), and the ground's photographs
+ * are tinted by the vertex colour, so a snowy range drew as a smooth hill
+ * of highland pink or brown. Rock keeps a little of the palette's warmth,
+ * as the ground shader's cliffs do.
+ */
+function paintAlpine(
+  colours: Float32Array,
+  out: number,
+  snow: { readonly r: number; readonly g: number; readonly b: number },
+  snowWeight: number,
+  stoneWeight: number,
+  range: number,
+): void {
+  const r = colours[out] ?? 0
+  const g = colours[out + 1] ?? 0
+  const b = colours[out + 2] ?? 0
+  const grey = r * 0.3 + g * 0.55 + b * 0.15
+  const bare = stoneWeight * (1 - snowWeight) * range * ROCK_GREY
+  let nr = mix(r, grey * 1.04, bare)
+  let ng = mix(g, grey * 0.97, bare)
+  let nb = mix(b, grey * 0.88, bare)
+  const white = snowWeight * range * SNOW_PAINT
+  nr = mix(nr, snow.r * SNOW_SHADE, white)
+  ng = mix(ng, snow.g * SNOW_SHADE, white)
+  nb = mix(nb, snow.b * SNOW_SHADE, white)
+  colours[out] = nr
+  colours[out + 1] = ng
+  colours[out + 2] = nb
+}
+
+/** How far bare mountain stone is greyed from the palette, and snow painted over it. */
+const ROCK_GREY = 0.45
+const SNOW_PAINT = 0.8
+/** Snow a little under the palette's ice, which is the brightest thing on the ground. */
+const SNOW_SHADE = 0.92

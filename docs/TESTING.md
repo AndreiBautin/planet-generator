@@ -93,6 +93,25 @@ cannot establish whether foliage looks convincing, whether LOD transitions are
 pleasant or whether a phone sustains the frame rate; those require native visual
 and device review.
 
+## Mountains
+
+`render/patches/mountain.test.ts` runs the relief asset through the real
+patch sampler at the highest ground of real seeds (`83tzj46`, `9tcwfzj`,
+`2257afq`): every vertex stands on `floorRadiusAt` (rivers only cut
+below), the arrays are finite and within the relief band, a snowy close
+summit has faces steep enough for rock, neighbouring patches agree on
+shape, snow, stone and colour along their edge, the straight-line mesh in
+a gully stands less than the glide's clearance over the sampled ground,
+and a low glide over the range never comes under its clearance on the real
+`canopyRadiusAt`. The material rule is checked for snow in hollows and
+stone on crests, none on steep ground or in woods, continuity in both the
+relief and the cold, and painted snow and greyer rock on a real summit. A
+lowland, a dune sea and molten lowland clear of the snow line are pinned
+by digest to the renderer before the mountain pass. The relief tests also
+pin cold lowland, seabed, drift, dune and molten high-ground values from
+the pre-pass source. None of this shows
+that the ranges look right; that is native review.
+
 ## What is deliberately not tested, and why
 
 - **Rendering.** Whether a shader looks right is a judgement made by eye in
