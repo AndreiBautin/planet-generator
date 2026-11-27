@@ -3235,3 +3235,15 @@ sheet attributes are reused. Generation, seed worlds, terrain topology, water,
 ice, rain and controls remain intact; no assets, dependencies or samplers were
 added. TESTING distinguishes the numeric gate from native GPU acceptance and
 documents local pattern renewal and the absence of a fluid/cooling-history solve.
+
+### Lava heat calibration after native close review
+
+The first integrated hot lanes rendered too evenly bright at the close postcard
+view. Heat now follows the transported rope and fold fields, and cooled crust
+retains the same carried grain in its diffuse response. The CPU mirror and GLSL
+share the coefficients. A focused regression checks variation inside a hot lane
+and bounds its peak; motion and temporal continuity assertions remain unchanged.
+A proposed cell-edge warp was rejected because the existing carried-pattern
+correlation test regressed. Crust boundaries consequently remain stylized and
+polygonal. Native Chrome showed changing orange bands on `wmfc5fy` and a rendered
+shore on `h999999`; this is a procedural material, not a fluid simulation.

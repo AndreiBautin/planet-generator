@@ -60,6 +60,11 @@ const FOLD_FREQ = 140
 const ROPE_FREQ = 900
 /** How slowly the seams' heat swells and ebbs, radians a second. */
 const BREATH_RATE = 0.11
+/** Carried cooler skin breaks up hot lanes instead of painting a flat white stripe. */
+const LANE_BASE_HEAT = 0.35
+const LANE_ROPE_HEAT = 0.38
+const LANE_FOLD_HEAT = 0.1
+const CRUST_GRAIN = 0.35
 /** A pixel's angle, roughly, in radians: the fragment's footprint is the distance times this, over the facing. */
 export const LAVA_PIXEL_ANGLE = 0.0012
 /**
@@ -293,13 +298,14 @@ export function lavaSurface(p: Vec3, time: number, footprint: number): LavaSurfa
 
   const heatSeam = seam * mix(0.95, 0.5, crust) * breath
   const heatOpen = open * 0.6 * (1 - lane)
-  const heatLane = lane * (0.95 - 0.35 * ridge)
+  const heatLane =
+    lane * (LANE_BASE_HEAT + LANE_ROPE_HEAT * (1 - rope) + LANE_FOLD_HEAT * (1 - ridge))
   const heat = clamp(Math.max(heatSeam, heatOpen, heatLane), 0, 1)
 
   const crustHeight = crustBase * (0.55 + 0.3 * proud + 0.15 * rope)
   const laneHeight = 0.2 + 0.45 * ridge
   const height = clamp(mix(crustHeight, laneHeight, lane) * (1 - 0.6 * seam), 0, 1)
-  return { heat, height, crust, lane, blend }
+  return { heat, height, crust: crust * (1 - CRUST_GRAIN + CRUST_GRAIN * rope), lane, blend }
 }
 
 /**
@@ -430,13 +436,13 @@ export const LAVA_FLOW_GLSL = /* glsl */ `
 
     float heatSeam = seam * mix(0.95, 0.5, crust) * breath;
     float heatOpen = open * 0.6 * (1.0 - lane);
-    float heatLane = lane * (0.95 - 0.35 * ridge);
+    float heatLane = lane * (${glsl(LANE_BASE_HEAT)} + ${glsl(LANE_ROPE_HEAT)} * (1.0 - rope) + ${glsl(LANE_FOLD_HEAT)} * (1.0 - ridge));
     float heat = clamp(max(max(heatSeam, heatOpen), heatLane), 0.0, 1.0);
 
     float crustHeight = crustBase * (0.55 + 0.3 * proud + 0.15 * rope);
     float laneHeight = 0.2 + 0.45 * ridge;
     float height = clamp(mix(crustHeight, laneHeight, lane) * (1.0 - 0.6 * seam), 0.0, 1.0);
-    return vec4(heat, height, crust, lane);
+    return vec4(heat, height, crust * (${glsl(1 - CRUST_GRAIN)} + ${glsl(CRUST_GRAIN)} * rope), lane);
   }
   float lavaLift(vec3 p, float time, float view, float sheetDepth, float gridAngle) {
     float near = 1.0 - smoothstep(0.05, 0.3, view);

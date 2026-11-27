@@ -150,6 +150,15 @@ describe('the lava current', () => {
 })
 
 describe('the lava surface', () => {
+  it('carries cooler skin through a hot lane instead of making a uniform bright stripe', () => {
+    const patch = square([0.47, -0.574, 0.671], 40, 0.00005)
+    const lane = patch.map((p) => lavaSurface(p, 4, 0.000006)).filter((s) => s.lane > 0.8)
+    expect(lane.length).toBeGreaterThan(300)
+    const heat = lane.map((s) => s.heat / s.lane)
+    expect(Math.max(...heat)).toBeLessThan(0.9)
+    expect(Math.max(...heat) - Math.min(...heat)).toBeGreaterThan(0.08)
+  })
+
   it('stays within its bounds', () => {
     const points = sphere(1500)
     points.forEach((p, i) => {

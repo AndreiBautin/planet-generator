@@ -81,7 +81,7 @@ export function withLavaDetail(material: THREE.Material): THREE.Material {
         // The crust is black basalt, a thicker raft a shade lighter and
         // greyer; lit as a pale rock with a glow everywhere, the sea read
         // as pink coral.
-        vec3 lavaBasalt = vec3(0.022, 0.019, 0.018) * (0.75 + 0.5 * lavaCrust);
+        vec3 lavaBasalt = vec3(0.022, 0.019, 0.018) * (0.4 + lavaCrust);
         diffuseColor.rgb = mix(lavaBasalt, diffuseColor.rgb, lavaGlowing);
       }`,
     )
