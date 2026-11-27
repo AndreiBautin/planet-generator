@@ -6,6 +6,8 @@ import { fineReliefAt, reliefWeightAt } from '@/generation/relief'
 import { featuresAt, floorAt, FREEZES, patternAt } from '@/generation/features'
 import { townCoverOf } from '@/generation/settlements'
 
+import { SCENERY } from '../scenery'
+
 import { fromPalette } from '../colour'
 import { liftOf } from '../surface-data'
 import { SEA_RADIUS } from '../water'
@@ -218,7 +220,9 @@ export function samplePatch(planet: Planet, key: PatchKey, segments: number): Pa
   const current = new Float32Array(vertexCount(segments) * 3)
   const reef = new Float32Array(vertexCount(segments))
   const farm = new Float32Array(vertexCount(segments))
-  const towns = townCoverOf(planet)
+  // No clearings or fields where nothing is built (scenery.ts): the wood
+  // runs on over a town's site as if no one had come.
+  const towns = SCENERY.built ? townCoverOf(planet) : undefined
   const ground = new Float32Array(vertexCount(segments) * 8)
   const water = new Float32Array(vertexCount(segments))
   const dry = new Float32Array(vertexCount(segments))

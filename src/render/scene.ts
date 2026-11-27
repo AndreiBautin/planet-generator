@@ -59,6 +59,7 @@ import { SunFan } from './sun-fan'
 import { Lighthouses } from './lighthouses'
 import { Ruins } from './ruins'
 import { Towns, townSites } from './towns'
+import { SCENERY } from './scenery'
 import { SisterWorlds } from './sisters'
 import type { StarSystem } from '@/generation/system'
 import type { Seed } from '@/generation/seed'
@@ -375,8 +376,9 @@ export function startScene(
   scene.add(rocks.group)
   const deserts = new Deserts()
   scene.add(deserts.group)
-  const aircraft = new Aircraft()
-  scene.add(aircraft.group)
+  // Balloons and airships are built things: only with the built world (scenery.ts).
+  const aircraft = SCENERY.built ? new Aircraft() : undefined
+  if (aircraft !== undefined) scene.add(aircraft.group)
   const rainbow = new Rainbow()
   scene.add(rainbow.object)
   const sunFan = new SunFan()
@@ -533,7 +535,7 @@ export function startScene(
     herds.setWorld(next.world)
     rocks.setWorld(next.world)
     deserts.setWorld(next.world)
-    aircraft.setWorld(next.world)
+    aircraft?.setWorld(next.world)
     fish.setWorld(next.world)
     // The woods' colours through the year (leaves.ts).
     DETAIL_SEASON.value.set(next.world.dials.season, seasonStrength(next.world.tilt))
@@ -569,15 +571,17 @@ export function startScene(
         ground.group.add(mist)
       })
     }
-    // The towns' lights, on a world that has towns: made in a worker, and
-    // added if this ground is still the one on screen when they come.
+    // The towns' lights, on a world that has towns and only where the
+    // built world is drawn (scenery.ts): made in a worker, and added if
+    // this ground is still the one on screen when they come. Not asked
+    // for at all otherwise, so no settlement, glow or harbour is worked out.
     DETAIL_CITY_LIGHT.value = 0
     towns = undefined
     ships = undefined
     lighthouses = undefined
     traffic = undefined
     ruins = undefined
-    if (next.world.kind === 'temperate' || next.world.kind === 'oceanic') {
+    if (SCENERY.built && (next.world.kind === 'temperate' || next.world.kind === 'oceanic')) {
       const ground = next.terrain
       void options.builder
         .lights(next.world.seed, next.world.dials)
@@ -1234,7 +1238,7 @@ export function startScene(
       sunInGround.set(...inPlanetFrame(sunDirection, turn, 1)),
       DETAIL_TIME.value,
     )
-    aircraft.update(
+    aircraft?.update(
       eye,
       planet.terrain.group.matrixWorld,
       sunInGround.set(...inPlanetFrame(sunDirection, turn, 1)),
@@ -1385,7 +1389,7 @@ export function startScene(
       sisters.object.visible = false
       comet.group.visible = false
       birds.object.visible = false
-      aircraft.group.visible = false
+      if (aircraft !== undefined) aircraft.group.visible = false
       herds.object.visible = false
       rainbow.object.visible = false
       meteors.object.visible = false

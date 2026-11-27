@@ -116,6 +116,11 @@ decision, in the commit message.
   part-grown. Two rings reached only 0.0175 near cube seams.
 - **Empty instance slots are not drawn** (`drawOnlyLive`); a sized array
   has holes `indexOf(undefined)` skips — fill it.
+- **Nothing built is drawn** (`render/scenery.ts`, `SCENERY.built` false):
+  no towns, roads, bridges, carts, harbours, ships, lighthouses, ruins,
+  aircraft, caravans, city lights, settlement glow, fields, clearings or map
+  towns. The generation still places them; the renderer does not compose
+  them, and does not ask a worker for them. With `built` on:
 - **The towns are made from the lights** (settlements.ts): a house where a
   window is lit, a road where the faint lights run, the canopy cleared under
   both (`townCoverOf`); `TOWN_LIGHT` is shared so they cannot disagree.

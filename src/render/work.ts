@@ -11,6 +11,7 @@ import { ruinsOf } from '@/generation/ruins'
 import { bakeMap } from '@/generation/world-map'
 
 import { groundRadiusAt, samplePatch } from './patches/patch-data'
+import { SCENERY } from './scenery'
 import { bakeClouds } from './surface-data'
 
 /**
@@ -87,7 +88,7 @@ export function answer(request: WorkRequest): WorkResult {
       }
     }
     case 'map':
-      return { id: request.id, kind: 'map', map: bakeMap(planet, request.width) }
+      return { id: request.id, kind: 'map', map: bakeMap(planet, request.width, SCENERY.built) }
   }
 }
 

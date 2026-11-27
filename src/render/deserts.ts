@@ -7,6 +7,7 @@ import type { Planet } from '@/generation/planet'
 
 import { DETAIL_TIME } from './detail'
 import { NearCells } from './near-cells'
+import { SCENERY } from './scenery'
 import { groundRadiusAt } from './patches/patch-data'
 import { drawOnlyLive } from './instances'
 import { weather } from './weathered'
@@ -87,7 +88,8 @@ export class Deserts {
   private readonly greenRest = new Float32Array(MOST_OASES * GREEN_POINTS * 3)
   private readonly greenMiddle = new Float32Array(MOST_OASES * 3)
   private readonly palms: THREE.InstancedMesh
-  private readonly camels: THREE.InstancedMesh
+  /** None where the built world is not drawn (scenery.ts): caravans are ridden. */
+  private readonly camels: THREE.InstancedMesh | undefined
   private readonly oases: Placed[] = []
   private readonly caravans: (Way | undefined)[] = new Array<Way | undefined>(MOST_CARAVANS).fill(
     undefined,
@@ -103,16 +105,18 @@ export class Deserts {
       if (placed !== undefined) placed.matrices = []
     },
   )
-  private readonly nearCaravans = new NearCells<Caravan>(
-    MOST_CARAVANS,
-    (cell) => (this.world === undefined ? undefined : caravanIn(this.world, cell)),
-    (slot, _cell, caravan) => {
-      this.buildCaravan(slot, caravan)
-    },
-    (slot) => {
-      this.caravans[slot] = undefined
-    },
-  )
+  private readonly nearCaravans = SCENERY.built
+    ? new NearCells<Caravan>(
+        MOST_CARAVANS,
+        (cell) => (this.world === undefined ? undefined : caravanIn(this.world, cell)),
+        (slot, _cell, caravan) => {
+          this.buildCaravan(slot, caravan)
+        },
+        (slot) => {
+          this.caravans[slot] = undefined
+        },
+      )
+    : undefined
   private world: Planet | undefined
   private readonly matrix = new THREE.Matrix4()
   private readonly shrink = new THREE.Matrix4()
@@ -166,12 +170,14 @@ export class Deserts {
       ),
       MOST_OASES * MOST_PALMS,
     )
-    this.camels = new THREE.InstancedMesh(
-      camelGeometry(),
-      lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })),
-      MOST_CARAVANS * MOST_CAMELS,
-    )
-    for (const mesh of [this.pools, this.palms, this.camels]) {
+    this.camels = SCENERY.built
+      ? new THREE.InstancedMesh(
+          camelGeometry(),
+          lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })),
+          MOST_CARAVANS * MOST_CAMELS,
+        )
+      : undefined
+    for (const mesh of this.meshes()) {
       mesh.frustumCulled = false
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
       for (let k = 0; k < mesh.count; k += 1) mesh.setMatrixAt(k, this.gone)
@@ -187,7 +193,7 @@ export class Deserts {
   setWorld(world: Planet): void {
     this.world = world
     this.nearOases.reset()
-    this.nearCaravans.reset()
+    this.nearCaravans?.reset()
     for (const placed of this.oases) placed.matrices = []
     this.caravans.fill(undefined)
   }
@@ -202,7 +208,7 @@ export class Deserts {
     this.group.updateMatrixWorld(true)
     const cell = cellOf(eye)
     this.nearOases.near(cell)
-    this.nearCaravans.near(cell)
+    this.nearCaravans?.near(cell)
     const under: Vec3 = [eye[0] / length, eye[1] / length, eye[2] / length]
     // Their own light kept a lit oasis glowing green in the dark.
     const sunLength = sun.length() || 1
@@ -221,11 +227,29 @@ export class Deserts {
       for (let k = 0; k < MOST_PALMS; k += 1)
         this.set(this.palms, s * MOST_PALMS + k, palms[k], shown, true)
     })
+    const camels = this.camels
+    if (camels !== undefined) this.walk(camels, seconds, shownAt)
+    for (const mesh of this.meshes()) {
+      mesh.instanceMatrix.needsUpdate = true
+      drawOnlyLive(mesh)
+    }
+    this.greens.geometry.getAttribute('position').needsUpdate = true
+  }
+
+  /** The pools and palms, and the camels where caravans are drawn at all. */
+  private meshes(): THREE.InstancedMesh[] {
+    return this.camels === undefined
+      ? [this.pools, this.palms]
+      : [this.pools, this.palms, this.camels]
+  }
+
+  /** Each caravan's camels along its way, there and back. */
+  private walk(camels: THREE.InstancedMesh, seconds: number, shownAt: (at: Vec3) => number): void {
     this.caravans.forEach((way, s) => {
       for (let k = 0; k < MOST_CAMELS; k += 1) {
         const at = s * MOST_CAMELS + k
         if (way === undefined || k >= way.camels) {
-          this.camels.setMatrixAt(at, this.gone)
+          camels.setMatrixAt(at, this.gone)
           continue
         }
         // There and back along its way, each camel a little behind the one before.
@@ -243,7 +267,7 @@ export class Deserts {
         // whether its cell is held at all, is read from where it set out.
         const shown = Math.min(shownAt(here), shownAt(way.from))
         if (shown <= 0) {
-          this.camels.setMatrixAt(at, this.gone)
+          camels.setMatrixAt(at, this.gone)
           continue
         }
         this.up.set(...here).normalize()
@@ -257,14 +281,9 @@ export class Deserts {
         this.place.set(...here).addScaledVector(this.up, bob)
         this.size.setScalar(CAMEL * shown)
         this.matrix.compose(this.place, this.turn, this.size)
-        this.camels.setMatrixAt(at, this.matrix)
+        camels.setMatrixAt(at, this.matrix)
       }
     })
-    for (const mesh of [this.pools, this.palms, this.camels]) {
-      mesh.instanceMatrix.needsUpdate = true
-      drawOnlyLive(mesh)
-    }
-    this.greens.geometry.getAttribute('position').needsUpdate = true
   }
 
   /** Lay an oasis's green ring where it was measured, shrunk towards its middle by `shown`. */

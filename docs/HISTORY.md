@@ -2563,3 +2563,30 @@ compare a change by the part it touched, not the frame's total.
 The demo return is an unboxed chevron with a 44px hit area, keyboard focus ring,
 accessible project-specific label and a Back to portfolio tooltip. Hover adds a
 subtle glow; no persistent Portfolio text competes with the scene.
+
+## The natural world only (2026-11-26)
+
+Asked to drop the houses, cities, blimps, ships and the rest of the built
+world so TERRA showcases nature. `render/scenery.ts` holds one composition,
+`SCENERY.built`, false, read where each part is wired; there is no control
+for it, and the generation is untouched (settlements, harbours, ruins,
+aircraft and caravans keep their forks and pinned values, so a link names
+the same planet).
+
+- **Not drawn, not asked for, not warmed**: the `lights` job (towns, roads,
+  bridges, carts, harbours, ships, lighthouses, ruins and the city lights
+  from orbit) is never requested (`scene.ts`), so none of it is built or
+  ticks, and `DETAIL_CITY_LIGHT` stays nought — no settlement glow on the
+  ground or the woods (`town-glow.ts`). No `Aircraft` is made.
+- **No trace left on the ground**: `samplePatch` asks for no town cover, so
+  the canopy is not cleared over a town's site and no fields are painted
+  (`farm` is nought). The glide's floor (`canopyRadiusAt`) never counted
+  the clearings, so it now matches the drawn wood there exactly.
+- **No towns on the map**: `bakeMap(planet, width, includeTowns)` defaults to
+  the old output; the worker asks for none and never places settlements.
+- **Caravans go too**: their camels carry robed riders. The oases and palms
+  stay; `Deserts` makes no camel mesh and no caravan cells.
+- `scenery.test.ts` checks each of these through the real worker answer,
+  patch and desert, and every one of its tests fails with `built: true`.
+- Not seen on screen: the nature-only planet has not been looked at in
+  a browser in this pass.

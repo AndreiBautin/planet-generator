@@ -42,7 +42,12 @@ export function mapDirection(across: number, down: number): Vec3 {
 /** How much more a river must gather than the wettest-but-one cell to be drawn: only the big ones. */
 const RIVER_FLOW = 0.985
 
-export function bakeMap(planet: Planet, width: number): WorldMap {
+/**
+ * `includeTowns` false leaves the towns off and never places them — for a
+ * renderer that draws no built world (render/scenery.ts). The pixels are
+ * the same either way.
+ */
+export function bakeMap(planet: Planet, width: number, includeTowns = true): WorldMap {
   const height = Math.round(width / 2)
   const heights = new Float32Array(width * height)
   const colours = new Float32Array(width * height * 3)
@@ -114,7 +119,7 @@ export function bakeMap(planet: Planet, width: number): WorldMap {
       pixels[k * 4 + 3] = 255
     }
   }
-  const settled = planet.molten ? [] : settlementsOf(planet).towns
+  const settled = planet.molten || !includeTowns ? [] : settlementsOf(planet).towns
   const towns = new Float32Array(settled.length * 3)
   settled.forEach((town, k) => {
     const [across, down] = mapPoint(town.at)
