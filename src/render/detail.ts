@@ -19,8 +19,8 @@ import { CLOUD_FLOW, CLOUD_FLOW_LIFE, FLOW_GLSL } from './winds'
  *   patterns carry the look beyond where single trees and rocks stand.
  * - **Sea**: moving ripples, foam where it meets a coast, the odd whitecap,
  *   and lighter water over the shallows.
- * - **Lava**: a crust of plates drifting slowly, split by glowing seams that
- *   pulse.
+ * - **Lava**: rafts of black crust and hot lanes carried on a slow, uneven
+ *   current (`lava-flow.ts`, drawn by `lava-detail.ts`).
  *
  * All sampled in the planet's own frame, so it sits still on the ground as
  * the planet turns, and faded out with distance, where it would only
@@ -74,7 +74,7 @@ export const DETAIL_CITY_LIGHT = { value: 0 }
 export const DETAIL_AURORA = { value: 0 }
 /** How far a pack-ice floe stands over the lead beside it, in planet radii: about a ship's height. */
 export const ICE_HEIGHT = 0.0004
-/** How far a lava plate stands proud of the melt in the seams, in planet radii. */
+/** The most a raft of lava crust stands proud of the melt in the seams, in planet radii (`lavaLift`). */
 export const LAVA_PLATE_HEIGHT = 0.0005
 /** How far under the sea the eye is, 0 to 1 (underwater.ts): caustics on the sea bed, the surface lit from below. */
 export const DETAIL_UNDER = { value: 0 }
@@ -158,36 +158,6 @@ export const NOISE = /* glsl */ `
   }
   float iceRelief(vec3 p) {
     return iceRelief(p, 0.0);
-  }
-  // The lava sea's crust: plates carried on a current, read twice half a
-  // cycle apart and cross-faded (flow mapping, which lets a pattern move
-  // without stretching for ever). Returns the seam (1 in the glowing
-  // crack between plates), the plate's id, and a height: plates stand
-  // proud with their rims sagging to the seams, ropes of cooled crust
-  // wrinkling their tops. One function for the vertex shader (which lifts
-  // the plates) and the fragment (which lights and paints them).
-  vec3 lavaPlates(vec3 p, float time) {
-    vec3 up = normalize(p);
-    vec3 current = vec3(
-      detailNoise(p * 9.0 + 3.1),
-      detailNoise(p * 9.0 + 7.7),
-      detailNoise(p * 9.0 + 1.3)) - 0.5;
-    current -= up * dot(current, up);
-    current = normalize(current + 1e-5) * 0.006;
-    float cycle = 0.1;
-    float t1 = fract(time * cycle);
-    float t2 = fract(time * cycle + 0.5);
-    vec3 p1 = p - current * ((t1 - 0.5) / cycle);
-    vec3 p2 = p - current * ((t2 - 0.5) / cycle);
-    float blend = abs(t1 - 0.5) * 2.0;
-    vec3 a = detailCells(p1 * 70.0);
-    vec3 b = detailCells(p2 * 70.0);
-    float seam = mix(1.0 - smoothstep(0.0, 0.07, a.y - a.x), 1.0 - smoothstep(0.0, 0.07, b.y - b.x), blend);
-    float id = mix(a.z, b.z, blend);
-    float proud = mix(smoothstep(0.0, 0.35, a.y - a.x), smoothstep(0.0, 0.35, b.y - b.x), blend);
-    float ropes = mix(detailNoise(p1 * 900.0), detailNoise(p2 * 900.0), blend);
-    float height = proud * (0.7 + 0.3 * id) + ropes * proud * 0.3;
-    return vec3(seam, id, height);
   }
   vec3 detailBump(vec3 position, vec3 normal, vec2 slope, float facing) {
     vec3 sx = normalize(dFdx(position));
