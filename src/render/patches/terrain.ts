@@ -25,7 +25,7 @@ import {
   treeDepthMaterial,
   treeMaterial,
 } from './forest'
-import { patchIndex, quarterIndex, type PatchData } from './patch-data'
+import { edgeOrder, patchIndex, quarterIndex, type PatchData } from './patch-data'
 import { DETAIL_TIME, TERRAIN_MORPH } from '../detail'
 import { VisibleGroup } from './visible-group'
 
@@ -599,7 +599,6 @@ export class Terrain {
       water.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
       water.setAttribute('depth', new THREE.BufferAttribute(depth, 1))
       water.setAttribute('coarseDepth', new THREE.BufferAttribute(coarseDepth, 1))
-      water.setAttribute('inland', new THREE.BufferAttribute(inland, 1))
       water.setAttribute('ice', new THREE.BufferAttribute(patch.ice, 2))
       water.setAttribute('mistTop', new THREE.BufferAttribute(patch.mist, 1))
       // Water is already at the driver's attribute limit. Pack wake into
@@ -613,7 +612,59 @@ export class Terrain {
       }
       water.setAttribute('rapids', new THREE.BufferAttribute(foam, 4))
       water.setAttribute('dry', new THREE.BufferAttribute(patch.dry, 1))
-      water.setAttribute('current', new THREE.BufferAttribute(patch.current, 3))
+      // Keep velocity in xyz and use the same driver input slot for mesh
+      // spacing. Wave geometry must fade before this grid undersamples it.
+      const flow = new Float32Array(count * 4)
+      const kind = new Float32Array(count * 2)
+      for (let v = 0; v < count; v += 1) {
+        kind[v * 2] = inland[v] ?? 0
+        flow[v * 4] = patch.current[v * 3] ?? 0
+        flow[v * 4 + 1] = patch.current[v * 3 + 1] ?? 0
+        flow[v * 4 + 2] = patch.current[v * 3 + 2] ?? 0
+      }
+      // Travel is transit time and can stretch beside rocks. Measure its
+      // actual coordinate step instead of guessing from scaled velocity.
+      const side = this.options.segments + 1
+      for (let j = 0; j < side; j += 1) {
+        for (let i = 0; i < side; i += 1) {
+          const v = j * side + i
+          let spacing = 0
+          let parentSpacing = 0
+          for (const near of [
+            j * side + Math.max(0, i - 1),
+            j * side + Math.min(side - 1, i + 1),
+            Math.max(0, j - 1) * side + i,
+            Math.min(side - 1, j + 1) * side + i,
+          ]) {
+            spacing = Math.max(
+              spacing,
+              Math.hypot(
+                (travel[near * 4] ?? 0) - (travel[v * 4] ?? 0),
+                (travel[near * 4 + 2] ?? 0) - (travel[v * 4 + 2] ?? 0),
+              ),
+            )
+            parentSpacing = Math.max(
+              parentSpacing,
+              Math.hypot(
+                (travel[near * 4 + 1] ?? 0) - (travel[v * 4 + 1] ?? 0),
+                (travel[near * 4 + 3] ?? 0) - (travel[v * 4 + 3] ?? 0),
+              ),
+            )
+          }
+          flow[v * 4 + 3] = spacing
+          kind[v * 2 + 1] = parentSpacing
+        }
+      }
+      let skirt = side * side
+      for (const edge of edgeOrder(this.options.segments)) {
+        for (const from of edge) {
+          flow[skirt * 4 + 3] = flow[from * 4 + 3] ?? 0
+          kind[skirt * 2 + 1] = kind[from * 2 + 1] ?? 0
+          skirt += 1
+        }
+      }
+      water.setAttribute('current', new THREE.BufferAttribute(flow, 4))
+      water.setAttribute('inland', new THREE.BufferAttribute(kind, 2))
       water.setAttribute('travel', new THREE.BufferAttribute(travel, 4))
       water.setAttribute('coarsePosition', new THREE.BufferAttribute(patch.coarsePositions, 4))
       // The dry sheet follows the same stitched edge as its ground.

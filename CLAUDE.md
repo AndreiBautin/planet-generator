@@ -186,6 +186,16 @@ decision, in the commit message.
 - **The swell is one table** (`swell.ts`): the water shader is generated
   from it and ships ride it by `swellHeaveAt`. Its steepnesses are held
   short of folding by `swell.test.ts`.
+- **Creek mini waves share one table** (`creek-waves.ts`) for radial vertex
+  lift and analytic fragment slopes. Water's `current` GPU attribute is vec4:
+  xyz remains velocity, w bounds neighbour steps in fine material coordinates;
+  water's `inland` is vec2 (x kind, y parent material spacing). Worker fields
+  remain xyz current and scalar inland.
+  Never include w in a speed calculation or infer spacing from scaled velocity.
+  The helper's filter pace is one for these material-unit steps; gate its peak
+  separately with current. Morph spacing with travel; unresolved
+  geometry waves fade instead of changing wavelength. The inland base normal
+  still follows wet levels, so fragment wave slopes must add to it.
 - **Under the sea**: `rig.submerge`, `DEEP_ENOUGH` 0.0042 (reefs and kelp
   live in water that shallow); neither crossing may step more than a
   frame's settling (`rig.test.ts`).

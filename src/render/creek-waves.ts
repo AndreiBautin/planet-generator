@@ -86,8 +86,6 @@ const clamp01 = (value: number): number => Math.min(1, Math.max(0, value))
  * dHeight/dacross)`, with depth, strength, speed and spacing held constant.
  * No pow or sqrt; the phase's clock is wrapped with `fract` so it stays
  * precise in float32 over a long run.
- *
- * @public Read by the water shader (`water-detail.ts`), wired in separately.
  */
 export const CREEK_WAVES_GLSL = [
   'vec3 creekWaves(float s, float a, float seconds, float depth, float strength, float speed, float spacing) {',

@@ -243,3 +243,21 @@ was packed into the existing slot before final browser review. Exact temporal
 realism, all sub-grid gaps, every world-tile/LOD seam and phone performance are
 deliberately not claimed by these tests. The external acceptance receipt records
 which native view and Console were actually checked.
+
+### Small creek crests (2026-11-27)
+
+`creek-waves.test.ts` checks peak/depth bounds, dry/zero-strength and malformed
+inputs, downstream phase motion, exact analytic slopes against finite
+differences, spacing/compression fades, fixed phase rates across LOD and
+determinism. `terrain.test.ts` checks the new vec4 current packing preserves
+every original velocity component and inland kind, contains nonnegative finite material spacing,
+conservatively covers horizontal/vertical fine and parent coordinate steps,
+copies spacing to skirts, retains
+the driver attribute budget and shares the live shoreline stitch in quarters.
+
+Native acceptance must show moving crest shapes at water level, not merely
+white highlights from a distant view, and must check shader linking. The CPU
+tests cannot prove shader equivalence, GPU appearance, geometric clearance
+around every sampled rock, or mobile frame cost; those remain separate checks.
+An exported numeric model and generated GLSL share one train table, but no
+source-string test is used as a substitute for those visual checks.

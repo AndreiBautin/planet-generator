@@ -111,6 +111,12 @@ and pressing Fly:
    and `channel-flow.ts`'s bounded steady solve, using the same carved floor and
    water levels. Wake strength travels in the worker sheet and is packed with
    rapids in `terrain.ts`; no new GPU attribute or page-thread solver is needed.
+   `creek-waves.ts` generates small crest displacement and analytic slopes from
+   one wave table. The water-only current attribute packs material-coordinate
+   fine edge spacing in w; inland.y holds parent edge spacing. Both are
+   measured from travel/across fields and blended by geomorph;
+   the shader uses it to fade geometry frequencies before undersampling, while
+   pixel-filtered normal detail handles crests below the mesh resolution.
 6. When the whole faces and the clouds are in, the scene builds the sky,
    air and heavens round the new world and **compiles its shader programs
    first** (`precompile`, so its first frame does not stall), then swaps it

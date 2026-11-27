@@ -1,5 +1,45 @@
 # History
 
+## Small creek crests (2026-11-27)
+
+The clearer material still lacked actual mini waves. Claude implemented
+`render/creek-waves.ts`: one table generates both the CPU function and GLSL for
+three oblique, mildly sharpened wave trains. Their fixed phases move downstream
+on the existing obstacle-aware travel coordinate. The displacement is bounded
+by 14% of wet depth and 0.000018 planet radii, then reduced by current, river,
+bank, ice and view masks. This replaces the former near-invisible noise heave.
+
+The same function supplies analytic derivatives for matching crest normals;
+it does not derive a normal from a moving light pattern. The existing inland
+wet-level normal remains the base. Smaller noise detail is reduced to let the
+waves read. Water's existing `current` attribute expands from vec3 to vec4:
+xyz velocity is copied intact and w bounds neighbouring fine travel/across
+steps. The existing `inland` input expands to vec2, retaining kind in x and
+parent material spacing in y, so a coarse parent's limit cannot suppress a
+fully fine patch. Their limits interpolate with geomorph. The worker's current
+buffer and the driver attribute count are unchanged. The same live ground
+stitch and whole/quarter water buffers remain in use.
+
+Both independent reviews found that scaled current is not the coordinate's
+transit pace: using it to infer geometry spacing could permit aliases in rapids.
+The final adapter measures phase-coordinate edge steps directly, copies them
+to the skirts, and supplies filter pace one. Current still gates peak amplitude.
+
+Geometry trains fade between eight and four samples per period, using spacing
+morphed toward the parent. Wavelengths and phase rates do not change with LOD.
+Pixel-filtered analytic slopes retain sub-grid detail. This is a standard
+multiscale rendering approximation: fine shading is not a claim that every
+distant vertex resolves every capillary wave. No water tessellation, source
+world edits, assets, dependencies or publication were added.
+
+Grok reviewed the spacing/shoreline composition and numerical helper; Claude
+reviewed the integration adapter. Their exact frozen inputs and limitations
+are in the external receipts. Native wave/Console acceptance is separate from
+the numeric gate. The normal is not calculated again from displaced vertices,
+so adding the full analytic slope in the fragment does not double it.
+Existing faceted banks, blue water panes and sub-grid obstacle limitations
+remain. These are prescribed traveling waves, not a shallow-water solver.
+
 ## Clearer creek surface (2026-11-27)
 
 The obstacle-aware current still looked like slime: the material forced a

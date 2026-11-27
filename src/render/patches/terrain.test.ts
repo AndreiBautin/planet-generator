@@ -5,7 +5,7 @@ import { createPlanet } from '@/generation/planet'
 import { parseSeed } from '@/generation/seed'
 
 import type { Builder } from '../builder'
-import { samplePatch } from './patch-data'
+import { edgeOrder, samplePatch } from './patch-data'
 import { Terrain } from './terrain'
 
 it('shares the live shoreline stitch across land, water and their quarter meshes', async () => {
@@ -59,6 +59,51 @@ it('shares the live shoreline stitch across land, water and their quarter meshes
         expect(sheet.geometry.getAttribute('travel').itemSize).toBe(4)
         expect(Object.keys(sheet.geometry.attributes).length).toBeLessThanOrEqual(14)
         expect(sheet.geometry.getAttribute('rapids').itemSize).toBe(4)
+        const flow = sheet.geometry.getAttribute('current')
+        const kind = sheet.geometry.getAttribute('inland')
+        expect(flow.itemSize).toBe(4)
+        expect(kind.itemSize).toBe(2)
+        for (let vertex = 0; vertex < flow.count; vertex += 1) {
+          expect(flow.getX(vertex)).toBe(patch.current[vertex * 3])
+          expect(flow.getY(vertex)).toBe(patch.current[vertex * 3 + 1])
+          expect(flow.getZ(vertex)).toBe(patch.current[vertex * 3 + 2])
+          expect(flow.getW(vertex)).toBeGreaterThanOrEqual(0)
+          expect(Number.isFinite(flow.getW(vertex))).toBe(true)
+          expect(kind.getX(vertex)).toBe(patch.sea?.inland[vertex])
+          expect(kind.getY(vertex)).toBeGreaterThanOrEqual(0)
+          expect(Number.isFinite(kind.getY(vertex))).toBe(true)
+        }
+        const travel = sheet.geometry.getAttribute('travel')
+        // The filter must cover phase changes along an actual mesh edge,
+        // including the parent's coordinates, regardless of velocity units.
+        for (let row = 0; row < 17; row += 1) {
+          for (let column = 0; column < 17; column += 1) {
+            const vertex = row * 17 + column
+            for (const next of [
+              column < 16 ? vertex + 1 : vertex,
+              row < 16 ? vertex + 17 : vertex,
+            ]) {
+              const fineStep = Math.hypot(
+                travel.getX(next) - travel.getX(vertex),
+                travel.getZ(next) - travel.getZ(vertex),
+              )
+              const parentStep = Math.hypot(
+                travel.getY(next) - travel.getY(vertex),
+                travel.getW(next) - travel.getW(vertex),
+              )
+              expect(flow.getW(vertex)).toBeGreaterThanOrEqual(fineStep * (1 - 1e-6))
+              expect(kind.getY(vertex)).toBeGreaterThanOrEqual(parentStep * (1 - 1e-6))
+            }
+          }
+        }
+        let skirt = 17 * 17
+        for (const edge of edgeOrder(16)) {
+          for (const from of edge) {
+            expect(flow.getW(skirt)).toBe(flow.getW(from))
+            expect(kind.getY(skirt)).toBe(kind.getY(from))
+            skirt += 1
+          }
+        }
         // An edge easing written by Terrain is immediately visible to both.
         stitch.setX(0, 0.75)
         expect(sheet.geometry.getAttribute('stitch').getX(0)).toBe(0.75)

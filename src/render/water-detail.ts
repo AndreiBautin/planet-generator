@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 
 import { withValleyFog } from './valley-fog'
+import { CREEK_WAVES_GLSL } from './creek-waves'
 import { SWELL_FAR, SWELL_NEAR, SWELL_TRAINS, SWELL_TRAINS_GLSL } from './swell'
 import {
   DETAIL_SKY,
@@ -41,12 +42,13 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
     shader.uniforms.terrainMorphLod = TERRAIN_MORPH
     shader.vertexShader = (
       MORPH_DECLARE +
-      'varying vec2 v_river;\nattribute vec4 travel;\nvarying float v_travel;\nvarying float v_across;\nattribute float coarseDepth;\nattribute float dry;\nvarying float v_dry;\nattribute vec2 ice;\nattribute float inland;\nattribute vec4 rapids;\nattribute vec3 current;\nvarying float v_ice;\nvarying float v_inland;\nvarying float v_rapids;\nvarying vec3 v_current;\nvarying vec3 v_up;\n' +
+      CREEK_WAVES_GLSL +
+      'varying vec2 v_river;\nattribute vec4 travel;\nvarying float v_travel;\nvarying float v_across;\nattribute float coarseDepth;\nattribute float dry;\nvarying float v_dry;\nattribute vec2 ice;\nattribute vec2 inland;\nattribute vec4 rapids;\nattribute vec4 current;\nvarying float v_ice;\nvarying float v_inland;\nvarying float v_rapids;\nvarying vec4 v_current;\nvarying vec3 v_up;\n' +
       shader.vertexShader
     )
       .replace(
         'void main() {',
-        'void main() {\n  float seaMorph = terrainMorphAt(position);\n  float seaDepth = mix(depth, coarseDepth, seaMorph);\n  v_river = vec2(mix(rapids.y, rapids.z, seaMorph), rapids.w);\n  v_travel = mix(travel.x, travel.y, seaMorph);\n  v_across = mix(travel.z, travel.w, seaMorph);\n  v_ice = mix(ice.x, ice.y, seaMorph);\n  v_inland = inland;\n  v_dry = dry;\n  v_rapids = rapids.x;\n  v_current = current;\n  v_up = normalize(normalMatrix * normalize(position));',
+        'void main() {\n  float seaMorph = terrainMorphAt(position);\n  float seaDepth = mix(depth, coarseDepth, seaMorph);\n  v_river = vec2(mix(rapids.y, rapids.z, seaMorph), rapids.w);\n  v_travel = mix(travel.x, travel.y, seaMorph);\n  v_across = mix(travel.z, travel.w, seaMorph);\n  v_ice = mix(ice.x, ice.y, seaMorph);\n  v_inland = inland.x;\n  v_dry = dry;\n  v_rapids = rapids.x;\n  v_current = current;\n  v_up = normalize(normalMatrix * normalize(position));',
       )
       .replace('v_depth = depth;', 'v_depth = seaDepth;')
       .replace('smoothstep(0.0, 0.0004, depth)', 'smoothstep(0.0, 0.0004, seaDepth)')
@@ -69,7 +71,7 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
           // And calm under ice, which damps the sea: waves lifted the water
           // over the floes as the eye came down, and the ice drowned.
           // And none on a lake or river: a swell needs a sea's fetch.
-          float lift = (1.0 - smoothstep(${String(SWELL_NEAR)}, ${String(SWELL_FAR)}, seaView)) * smoothstep(0.0, 0.0004, seaDepth) * (1.0 - smoothstep(0.05, 0.4, v_ice)) * (1.0 - inland);
+          float lift = (1.0 - smoothstep(${String(SWELL_NEAR)}, ${String(SWELL_FAR)}, seaView)) * smoothstep(0.0, 0.0004, seaDepth) * (1.0 - smoothstep(0.05, 0.4, v_ice)) * (1.0 - inland.x);
           float shoal = 1.0 + 0.7 * (1.0 - smoothstep(0.0, 0.004, depth));
           // (direction, wavelength, steepness, period) for each train, from
           // the table the ships ride (swell.ts).
@@ -94,7 +96,7 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
             heave += A * s;
             span += A;
           }
-          objectNormal = normalize(mix(east * nx + up * ny + north * nz, objectNormal, inland));
+          objectNormal = normalize(mix(east * nx + up * ny + north * nz, objectNormal, inland.x));
           // Where the surface is squeezed the crest is breaking.
           v_jac = ny;
           v_heave = span > 0.0 ? heave / span : 0.0;
@@ -120,13 +122,14 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
         // A bounded moving surface, not only a moving highlight. The
         // receiver-chain coordinate decreases downstream and blends with
         // the parent grid, so adjacent LODs share the traveling ripple.
-        float streamV = inland * smoothstep(0.2, 0.8, rapids.w) * smoothstep(0.02, 0.3, length(current)) * (1.0 - smoothstep(0.4, 0.9, v_ice));
-        // The creek's broadest surface octave (creekOctave in the fragment
-        // shader, written out here), so the sheet heaves where its normals
-        // say, and not in one synchronised wave across the whole width.
-        float streamWave = 2.0 * (detailNoise(vec3(v_travel * 2400.0 + detailTime * ${String(CREEK_SPEED)} * 2400.0, v_across * 2400.0 * 0.7 + 1.3, detailTime * 0.15 + 1.3 * 3.7)) - 0.5);
-        float streamLift = min(max(seaDepth, 0.0) * 0.02, 0.000003) * streamV * (1.0 - dry) * (1.0 - smoothstep(0.04, 0.16, length((modelViewMatrix * vec4(position, 1.0)).xyz)));
-        waveOffset += normalize(position) * streamWave * streamLift;
+        float streamV = inland.x * smoothstep(0.2, 0.8, rapids.w) * smoothstep(0.02, 0.3, length(current.xyz)) * (1.0 - smoothstep(0.4, 0.9, v_ice));
+        // Real small crests, sharing the same field as the fragment slope.
+        // Parent morph doubles spacing; unresolved trains lose amplitude
+        // instead of changing wavelength or breaking into sharp triangles.
+        float waveNear = 1.0 - smoothstep(0.04, 0.16, length((modelViewMatrix * vec4(position, 1.0)).xyz));
+        float waveGate = streamV * (1.0 - dry) * smoothstep(0.0, 0.00006, seaDepth) * waveNear * clamp(length(current.xyz), 0.0, 1.0);
+        vec3 creekWave = creekWaves(v_travel, v_across, detailTime, seaDepth, waveGate, 1.0, mix(current.w, inland.y * 2.0, seaMorph));
+        waveOffset += normalize(position) * creekWave.x;
         transformed += waveOffset;`,
         )
     shader.uniforms.seaSky = DETAIL_SKY
@@ -136,10 +139,10 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
       value: seaIce instanceof THREE.Color ? seaIce : new THREE.Color(0.9, 0.94, 0.97),
     }
     shader.fragmentShader =
-      'varying vec2 v_river;\nvarying float v_travel;\nvarying float v_across;\nuniform vec3 seaSky;\nuniform vec3 seaZenith;\nuniform vec3 seaIce;\nvarying float v_dry;\nvarying vec3 v_up;\nvarying float v_ice;\nvarying float v_inland;\nvarying float v_rapids;\nvarying vec3 v_current;\nvarying float v_jac;\nvarying float v_heave;\n' +
+      'varying vec2 v_river;\nvarying float v_travel;\nvarying float v_across;\nuniform vec3 seaSky;\nuniform vec3 seaZenith;\nuniform vec3 seaIce;\nvarying float v_dry;\nvarying vec3 v_up;\nvarying float v_ice;\nvarying float v_inland;\nvarying float v_rapids;\nvarying vec4 v_current;\nvarying float v_jac;\nvarying float v_heave;\n' +
       shader.fragmentShader
     shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', CREEK_OCTAVE + 'void main() {')
+      .replace('void main() {', CREEK_OCTAVE + CREEK_WAVES_GLSL + 'void main() {')
       .replace(
         '#include <color_fragment>',
         /* glsl */ `#include <color_fragment>
@@ -204,7 +207,7 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
         // (none shears, none resets); slack water keeps one slow one. Each
         // octave fades by its own footprint, and what is faded is handed to
         // the roughness below, so a far creek is a soft sheen, not sparkle.
-        float run = length(v_current);
+        float run = length(v_current.xyz);
         float stream = smoothstep(0.02, 0.3, run) * riverBody;
         float rapid = v_rapids * (1.0 - smoothstep(0.4, 0.9, v_ice));
         float wakeV = clamp(v_river.x, 0.0, 1.0);
@@ -377,7 +380,16 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
           // derivative over the length the pixel step covers, which is what
           // detailBump's unit screen axes take. Held short of a vertical
           // face, where the lateral coordinate jumps between river segments.
-          vec2 creekSlope = riverSlope;
+          float waveNear = 1.0 - smoothstep(0.04, 0.16, seaDistance);
+          float waveGate = stream * (1.0 - v_dry) * smoothstep(0.0, 0.00006, v_depth) * waveNear * clamp(run, 0.0, 1.0);
+          // Shade capillary crests by the pixel footprint, including ones
+          // too fine for vertex displacement. Differentiate the phase's
+          // raw coordinates, never a derivative-dependent filter weight.
+          vec3 creekWave = creekWaves(flowS, flowA, detailTime, v_depth, waveGate, 1.0, flowSpan);
+          vec2 waveSlope = vec2(
+            creekWave.y * dFdx(flowS) + creekWave.z * dFdx(flowA),
+            creekWave.y * dFdy(flowS) + creekWave.z * dFdy(flowA)) / screenSpan;
+          vec2 creekSlope = riverSlope * 0.35 + waveSlope;
           creekSlope /= 1.0 + length(creekSlope) / 0.12;
           normal = detailBump(
             -vViewPosition,
