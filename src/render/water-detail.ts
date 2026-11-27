@@ -165,7 +165,7 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
         // streaked by a noise so the foam is ragged, and the odd cap at sea.
         float breaking = smoothstep(0.62, 0.42, v_jac);
         float streak = smoothstep(0.35, 0.75, detailNoise(vDetailPosition * 1800.0 + drift * 1200.0));
-        float caps = (1.0 - v_inland) * max(breaking * (0.4 + streak * 0.6), smoothstep(0.9, 0.98, detailNoise(vDetailPosition * 1100.0 - drift * 1100.0)) * 0.4) * seaNear;
+        float caps = (1.0 - v_inland) * (1.0 - smoothstep(0.4, 0.9, v_ice)) * max(breaking * (0.4 + streak * 0.6), smoothstep(0.9, 0.98, detailNoise(vDetailPosition * 1100.0 - drift * 1100.0)) * 0.4) * seaNear;
         // White water where a river falls steeply (patch-data.ts, rapids):
         // churned foam tearing past, broken near to, and solid white where
         // the drop is a waterfall. Kept from afar, as a thread of white down
@@ -212,9 +212,9 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
           // from orbit where a pixel spans a lead; their tops snow-bright,
           // their rims and the ridges between them the blue of old ice,
           // and the leads the dark water they are.
-          float iceSpan = length(fwidth(vDetailPosition)) * 600.0;
-          float seen = 1.0 - smoothstep(0.3, 1.0, iceSpan);
-          iceRel = mix(0.62, iceRelief(vDetailPosition), seen);
+          float iceFootprint = length(fwidth(vDetailPosition));
+          float seen = 1.0 - smoothstep(0.04, 0.18, iceFootprint * 600.0);
+          iceRel = iceRelief(vDetailPosition, iceFootprint);
           float floe = smoothstep(0.1, 0.4, iceRel);
           float rim = smoothstep(0.1, 0.4, iceRel) * (1.0 - smoothstep(0.4, 0.7, iceRel));
           vec3 iceColour = mix(seaIce * (0.8 + 0.3 * iceRel), seaIce * vec3(0.72, 0.86, 1.0), rim * 0.7);
@@ -274,15 +274,17 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
           float ripple =
             (detailNoise(vDetailPosition * 900.0 + swell) +
               detailNoise(vDetailPosition * 2200.0 - swell * 1.7) * 0.6 +
-              detailNoise(streaked * 5200.0 + swell * 3.0) * 0.35 * (1.0 - smoothstep(0.004, 0.03, seaDistance))) * seaNear;
+              detailNoise(streaked * 5200.0 + swell * 3.0) * 0.35 * (1.0 - smoothstep(0.004, 0.03, seaDistance))) * seaNear * (1.0 - smoothstep(0.4, 0.9, v_ice));
           // The floes' relief is lit as relief: their rims, ridges and
           // hummocks take the sun and throw shade, from screen derivatives
           // of the same height the vertices were raised by.
-          float iceBump = packIce > 0.0 ? iceRel * 6.0 * packIce : 0.0;
+          float iceBump = iceRel * 1.2 * packIce;
+          vec2 iceSlope = vec2(dFdx(iceBump), dFdy(iceBump));
+          iceSlope *= 0.18 / max(0.18, length(iceSlope));
           normal = detailBump(
             -vViewPosition,
             normal,
-            vec2(dFdx(ripple), dFdy(ripple)) * 0.6 + vec2(dFdx(iceBump), dFdy(iceBump)),
+            vec2(dFdx(ripple), dFdy(ripple)) * 0.6 + iceSlope,
             faceDirection);
         }`,
       )
@@ -300,7 +302,18 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
           // is rougher there: the sun's glint is a broad soft sheen, as it
           // is on a real ocean from orbit, not a hard white spot.
           roughnessFactor = max(roughnessFactor, 0.36 * smoothstep(0.4, 1.8, length(vViewPosition)));
+          // Snow-covered pack ice has a broad matte response, not moving
+          // pinpoint water glints.
+          roughnessFactor = mix(roughnessFactor, 0.82, packIce);
         }`,
+      )
+      .replace(
+        '#include <lights_physical_fragment>',
+        /* glsl */ `#include <lights_physical_fragment>
+        #ifdef USE_CLEARCOAT
+          material.clearcoat *= 1.0 - packIce;
+          material.clearcoatRoughness = mix(material.clearcoatRoughness, 0.85, packIce);
+        #endif`,
       )
       .replace(
         '#include <lights_fragment_end>',

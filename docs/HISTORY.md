@@ -1,5 +1,31 @@
 # History
 
+## 2026-11-27 - Quiet frozen-sea detail during flight
+
+Solid pack ice still received animated high-frequency water-ripple normals
+and whitecap noise, while its relief was bumped sixfold and its physical
+material retained the ocean clearcoat. Those are sources of moving glints
+on a surface that should be frozen. The water shader now damps ripples and
+whitecaps with ice cover, makes solid ice matte, and bounds its gentler bump
+slope. Open water keeps its existing waves and material response.
+
+The ice relief overload accepts a pixel footprint: narrow leads and ridges
+fade before they become subpixel, and the slab and hummock noise have their
+own frequency filters. Vertex callers still use footprint zero and the
+same displacement field; the change is to shading, not world generation,
+coastline or flight height. No new attributes, textures or dependencies.
+
+Native Chrome rendered seed `9tcwfzj` at
+`shot=g,45,-180,90,8,13,-10`, then released the postcard into flight.
+Successive native captures showed the moving camera and readable floes;
+the Console at all levels contained Vite connection and structured logger
+messages, with no shader errors. This is a short desktop observation, not
+a pixel-level temporal measurement or phone acceptance. The reported
+surface has not been confirmed as sea ice rather than snowy land; this
+pass addresses the concrete frozen-water shader defect. Existing numeric
+shader guards remain the automated protection; appearance requires native
+review rather than a source-string test that simply repeats the patch.
+
 ## 2026-11-27 — The ranges drawn as rock and snow, not tinted hills
 
 Integrates the highland relief below (Grok's `08b5816`, cherry-picked here

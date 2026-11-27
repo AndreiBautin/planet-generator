@@ -140,13 +140,24 @@ export const NOISE = /* glsl */ `
   // dome and hummocks over it. 0 in a lead, about 1 on a floe. Read by the
   // water's vertex shader (to raise the floes) and its fragment shader (to
   // light their edges and paint them), so the two cannot disagree.
-  float iceRelief(vec3 p) {
+  // Footprint is in planet radii per pixel. Narrow leads disappear well
+  // before one pixel spans a whole noise cell; otherwise their thresholds
+  // turn camera motion into alternating dark/bright pixels. Vertex callers
+  // use zero and keep the same geometry field.
+  float iceRelief(vec3 p, float footprint) {
     float n = abs(detailNoise(p * 600.0) - 0.5);
     float lead = 1.0 - smoothstep(0.0, 0.05, n);
     float ridge = smoothstep(0.05, 0.09, n) * (1.0 - smoothstep(0.09, 0.16, n));
-    float slab = detailNoise(p * 160.0);
-    float hummock = detailNoise(p * 1400.0);
-    return (1.0 - lead) * (0.6 + 0.25 * slab + 0.15 * hummock) + ridge * 0.45;
+    float slabSeen = 1.0 - smoothstep(0.15, 0.5, footprint * 160.0);
+    float hummockSeen = 1.0 - smoothstep(0.1, 0.35, footprint * 1400.0);
+    float slab = mix(0.5, detailNoise(p * 160.0), slabSeen);
+    float hummock = mix(0.5, detailNoise(p * 1400.0), hummockSeen);
+    float relief = (1.0 - lead) * (0.6 + 0.25 * slab + 0.15 * hummock) + ridge * 0.45;
+    float cracksSeen = 1.0 - smoothstep(0.04, 0.18, footprint * 600.0);
+    return mix(0.62, relief, cracksSeen);
+  }
+  float iceRelief(vec3 p) {
+    return iceRelief(p, 0.0);
   }
   // The lava sea's crust: plates carried on a current, read twice half a
   // cycle apart and cross-faded (flow mapping, which lets a pattern move
