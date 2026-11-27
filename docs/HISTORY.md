@@ -1,5 +1,29 @@
 # History
 
+## 2026-11-27 — Highland relief keeps a ridge spine under snow
+
+`fineReliefAt` used to throw away every ridge once a point was labelled
+snow, including the ranges, and replace it with a soft drift. Lowland snow
+still does that. High ground (the mask from height 0.18 to 0.55) is now a
+landform on the existing `planet.fine` fork: the warped ridged field is the
+spine, a three-octave cross-ridge cuts branching gullies, and the slow warp
+picks a scree shoulder against a steeper wall. An apron of the hills keeps
+the slope off the spine from falling back to the bare pinned surface. Snow
+cover follows warmth through a band around the old −0.3 cut, and on the
+ranges it keeps 84% of that backbone plus a little packed snow.
+
+Outside the mask the lowland mix is the previous one. `surfaceAt` is not
+touched. Relief stays in the existing 0 to 2.5 band. One extra ridged
+sample (three octaves) runs only where the mountain mask is actually open.
+
+Comparison on seed `k3m9xqa`, roughness 1, synthetic height 0.9, direction
+`(0.05, 0.97, −0.2)`: the old ridge mix was 0.749 and snow replaced it
+with 0.412. The spine there is 1.332, and snow on that high ground is
+1.210, so the crest remains. The same seed at `(0.3, 0.4, 0.86)` and
+height 0.1 (below the mask, no dunes) stays 0.28794106. Across 21 real
+samples above height 0.55 the high point rose from 0.696 to 1.463. These
+numbers do not show that the ranges look right.
+
 ## 2026-11-27 ? Trees keep their crown shape at a distance
 
 The old far model was still a stepped lathe, so the improved trees appeared

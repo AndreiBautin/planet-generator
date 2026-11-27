@@ -8,11 +8,13 @@ import { surfaceAt, type Planet, type Surface } from './planet'
  *
  * Shaped by the biome, because a desert and a snowfield are not the same
  * ground with a different colour: dry lowland is drawn into long dunes
- * lying across the wind, snow into soft drifts, and everywhere else into
- * crags and grain. High ground is cut into ridge networks — a ridged
- * noise over coordinates bent by a slower one, so the ridges wander and
- * branch the way eroded ranges do rather than lying in a lattice — and
- * low ground into rolling hills; the two cross over with height.
+ * lying across the wind, lowland snow into soft drifts, and temperate
+ * ground into crags and grain. High ground is a mountain landform on the
+ * same fork: one warped ridged field is the spine, a slower cross-ridge
+ * cuts branching gullies, and a slow warp picks which flank is the steep
+ * wall and which is the scree shoulder. Lowland snow still replaces that
+ * field with drifts; snow on the ranges only softens it, so the backbone
+ * stays under the snow. The two cross over with height and warmth.
  *
  * Kept apart from `surfaceAt` on purpose, and the reason is the seed
  * promise. Every link already shared is pinned by `surfaceAt`'s numbers, so
@@ -43,7 +45,6 @@ export function fineReliefAt(
   const qy = py + by
   const qz = pz + bz
   const ridgeRaw = ridged(planet.fine, qx * 14, qy * 14, qz * 14, 5)
-  const ridges = Math.pow(ridgeRaw, 1.4)
   const crags = ridged(planet.fine, qx * 26, qy * 26, qz * 26, 4)
   const hills = fbm(planet.fine, qx * 9, qy * 9, qz * 9, 3) * 0.5 + 0.5
   const grain = fbm(planet.fine, px * 140, py * 140, pz * 140, 3) * 0.5 + 0.5
@@ -51,15 +52,23 @@ export function fineReliefAt(
   // ground; the lowland rolls. Read off the height rather than everywhere,
   // or the whole planet crumples like paper seen from orbit.
   const mountain = smooth(0.18, 0.55, surface.height)
-  const rough =
-    (ridges * 1.2 * mountain + hills * 0.5 * (1 - mountain) + crags * 0.35 + grain * 0.18) *
-    (0.4 + planet.dials.roughness * 0.6)
-
+  const scale = 0.4 + planet.dials.roughness * 0.6
+  // Below the mask this is the previous lowland mix, including its crags
+  // and grain. The ridge term only ever applied with `mountain`, so a
+  // point outside the mask is unchanged.
+  const lowland = (hills * 0.5 + crags * 0.35 + grain * 0.18) * scale
   const dunes = duneWeight(planet, surface)
-  const drifts = surface.biome === 'snow' ? 1 : 0
-  if (dunes <= 0 && drifts <= 0) return rough
+  const range = mountain * (1 - dunes)
+  const alpine = range > 0 ? alpineRelief(planet, qx, qy, qz, bx, ridgeRaw, crags, hills, grain) : 0
+  const rough = lowland * (1 - range) + alpine * scale * range
 
-  let relief = rough * (1 - Math.max(dunes, drifts))
+  // Warmth, not the hard biome cut: the snow line is a band, so a ridge
+  // does not step when the biome label flips. Deep cold is still full cover.
+  const snowCover = 1 - smooth(-0.36, -0.24, surface.warmth)
+  if (dunes <= 0 && snowCover <= 0) return rough
+
+  const lowlandSnow = snowCover * (1 - mountain)
+  let relief = rough * (1 - Math.max(dunes, lowlandSnow))
   if (dunes > 0) {
     // Ridges stretched along one direction, bent a little by a slower
     // noise so they wander as dunes do.
@@ -69,12 +78,54 @@ export function fineReliefAt(
     const crest = ridge * ridge * 1.5 + small * small * 0.35
     relief += (crest + grain * 0.1) * dunes
   }
-  if (drifts > 0) {
-    // Long soft swells, nothing sharp: wind-packed snow.
+  if (snowCover > 0) {
+    // Long soft swells. On the ranges they dust the spine; on low ground
+    // they are the whole relief, as before.
     const swell = fbm(planet.fine, px * 38, py * 38, pz * 38, 2) * 0.5 + 0.5
-    relief += (swell * 0.9 + grain * 0.08) * drifts
+    const packed = swell * 0.9 + grain * 0.08
+    relief += packed * lowlandSnow
+    const alpineSnow = snowCover * mountain
+    const backbone = rough * 0.84 + packed * 0.22
+    relief = relief * (1 - alpineSnow) + backbone * alpineSnow
   }
   return relief
+}
+
+/**
+ * Highland landform from samples the lowland already drew, plus one
+ * three-octave cross-ridge. `ridgeRaw` is the spine. A power above one
+ * keeps the crest narrow; a power below one is the shoulder. The slow
+ * warp `bendX` picks a side, so one flank stays wide (scree) and the
+ * other falls away. Valleys take the fine crags, and the cross-ridge
+ * cuts thin gullies that branch where the slower hills open.
+ */
+function alpineRelief(
+  planet: Planet,
+  qx: number,
+  qy: number,
+  qz: number,
+  bendX: number,
+  ridgeRaw: number,
+  crags: number,
+  hills: number,
+  grain: number,
+): number {
+  const side = smooth(-0.035, 0.035, bendX)
+  const crest = ridgeRaw ** 2.35
+  const scree = ridgeRaw ** 0.62
+  // One flank is a wide shoulder, the other a steeper wall. The crest
+  // term is narrow, so the peak stays sharper than the apron under it.
+  const flank = scree * (0.55 + 0.7 * side) + crest * (1.45 - 0.5 * side)
+  const valley = (1 - ridgeRaw) ** 1.4 * crags
+  const cross = ridged(planet.fine, qx * 8 + qz * 11, qy * 17, qz * 8 - qx * 11, 3)
+  const gully = cross ** 2.4 * (1 - crest)
+  const branch = cross ** 1.15 * smooth(0.48, 0.78, hills) * (1 - Math.min(1, crest * 1.4))
+  // Off the spine the ground is still a slope of scree, not the pinned
+  // surface with a grain of noise. The apron fades on the crest.
+  const apron = (hills * 0.62 + crags * 0.16) * (1 - crest)
+  return (
+    Math.max(0, flank - valley * 0.36 - gully * 0.5) + branch * 0.34 + apron * 0.55 + grain * 0.04
+  )
 }
 
 const smooth = (from: number, to: number, value: number): number => {
