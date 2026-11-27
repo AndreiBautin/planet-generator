@@ -3170,3 +3170,21 @@ analytic terrain and a coarse rendered triangle remain limits. Coarse stand-ins
 can temporarily use the original drainage flow while fine patches arrive.
 Existing angular banks, local water/terrain panes and cliff speckling remain
 separate defects. No game work, new assets/dependencies or publication.
+
+## Quieter ground photographs (2026-11-27)
+
+Foreground soil and stone combined amplified photo contrast, fine luminance
+bump and normal-map detail. Ground photographs now receive explicit texture
+gradients captured before material/triplanar branches. Contrast gain is lower,
+the near colour yields to the broad photo as it minifies, and the finest band
+is gated by its own footprint. Relief comes from a separately filtered broad
+photo rather than the fine grain; normal-map shares fade in instead of stepping
+on. Crease darkening is shallower and reduced on cliffs.
+
+Generation, geometry, biome weights, seeds and collision are unchanged. No new
+samplers, vertex attributes, assets, dependencies or global blur were added.
+Native desktop ground, snow and volcanic checks are described in TESTING.
+The footprint calibration is approximate; phone cost, other resolutions and
+sustained-flight stability have not been measured. Water panes and terrain
+holes remain open. Claude implemented the owned shader change, Grok reviewed
+the baseline and frozen patch, and Codex integrated and checked the renderer.

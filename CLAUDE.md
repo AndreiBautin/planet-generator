@@ -125,6 +125,14 @@ decision, in the commit message.
   `SRGBColorSpace`, normal maps and baked tiles linear. Reading a photo as
   linear clipped the grass to one tone. Photos swap in on a shared uniform,
   no recompile.
+- **Ground photo gradients are explicit** (`render/ground-detail.ts`). Take
+  position derivatives before material/triplanar branches and pass them to
+  `textureGrad`; implicit texture derivatives inside those branches can
+  choose unstable mips. Luminance bump uses a separately filtered broad photo,
+  not the fine colour grain. Its footprint is analytic so differentiating
+  relief does not differentiate a screen derivative again. The current fade
+  calibration assumes 512px photos and about 1.2 mrad per pixel; changing the
+  texture size or camera presentation needs a new grazing-ground check.
 - **`NearCells` holds three rings of cells** (`HELD_REACH` 0.026); anything
   it holds must fade out inside that, measured from its anchor, or it is met
   part-grown. Two rings reached only 0.0175 near cube seams.

@@ -177,6 +177,24 @@ LOD transition. Dark cliff speckling persists at the rejected-oasis shot;
 its cause remains unresolved. Contrast and shadow experiments that did not
 remove it were discarded rather than counted as fixes.
 
+### Ground photograph filtering (2026-11-27)
+
+Native Chrome comparison at `83tzj46`, shot
+`g,-3.1954,129.1,58,4,13,-11`, showed quieter foreground soil/stone after
+reducing photo contrast and separating broad luminance relief from fine colour.
+Snowy ground at `g,-2.5,-112.5,0,40,13,-8` and volcanic seed `h999999` in
+orbit also rendered. Temperate and volcanic Console inspections showed no
+shader errors; the temperate run included a 68ms frame warning. These are
+desktop visual checks, not a measured reduction in temporal variance or a
+phone performance result. The analytic relief/fine-band footprint assumes
+512px photos and about 1.2 mrad per pixel. Other resolutions/FOVs remain
+unchecked, as do sustained flight and every blend/LOD transition.
+
+No source-string tests assert the tuning constants: those would not catch a
+bad-looking or failing GPU shader. Existing generation/collision tests remain
+the regression gate. Angular banks, local water/terrain panes and holes remain
+separate from photo grain; this pass does not claim they are repaired.
+
 ### Inland shore containment (2026-11-27)
 
 `patches/patch-data.test.ts` samples an actual downhill dry bank beside
