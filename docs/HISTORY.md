@@ -1,5 +1,24 @@
 # History
 
+## 2026-11-27 ? Trees keep their crown shape at a distance
+
+The old far model was still a stepped lathe, so the improved trees appeared
+only inside TREE_DETAIL_REACH. Both distance models now come from treeModel:
+the near geometry retains its 358 triangles; the far proxy keeps the crown
+mass and every third bough at the same height, angle, shade and variation id.
+Its 60 triangles comprise a six-triangle trunk, a closed fourteen-triangle
+crown and five closed eight-triangle boughs. No new draws or instance streams.
+Both models use the subdued foliage deformation, avoiding the old far-model
+brightness and angular distortion change. The near reach rises from 0.05 to
+0.065 radii: 30 percent farther, with a potential 69 percent larger detailed
+area before terrain thinning. Sustained phone performance is not yet measured.
+
+Far mesh tests cover budget, bounds, unit normals, retained bough identities,
+compatible shade and closed foliage edges. A static Claude review caught the
+initial open bough shoulders; caps were added within the same budget. Appearance
+and distance transitions still require native review; geometry checks do not
+prove visual quality. The swap remains discrete, rather than a crossfade.
+
 ## 2026-11-26 — Near trees are boughs, not a lathe
 
 The near model in `forest.ts` is no longer a surface of revolution. A tapered

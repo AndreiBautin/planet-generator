@@ -40,7 +40,6 @@ export const TREE_COARSEST = 4
 const TREE_HEIGHT = 0.0015
 
 const TRUNK = new THREE.Color(0.3, 0.22, 0.15)
-const LEAF = new THREE.Color(1, 1, 1)
 
 /**
  * Both kinds are one indexed model: `position` is the conifer,
@@ -48,44 +47,14 @@ const LEAF = new THREE.Color(1, 1, 1)
  * patch, where two meshes were half the frame's draw calls on a phone.
  *
  * The near tree is not a lathe but a trunk, a crown's mass and boughs
- * round it (`nearTree`), inside the old normalised silhouette (conifer
+ * round it (`treeModel`), inside the old normalised silhouette (conifer
  * radius 0.36 and height 1.05, broadleaf 0.43 and 0.98) so the canopy
  * floor still clears them, and at most 360 triangles. Bark is the dark
  * vertex colour, leaf a grey that only shades the tint.
  *
- * The far model below is still the five-sided lathe, 60 triangles, from
- * these outlines.
+ * The far model uses the same crown and five of the near tree's boughs,
+ * simplified to 60 triangles. Both kinds keep the same silhouette language.
  */
-const CONIFER: readonly (readonly [number, number])[] = [
-  [0.05, 0],
-  [0.05, 0.22],
-  [0.36, 0.24],
-  [0.08, 0.42],
-  [0.3, 0.43],
-  [0.07, 0.6],
-  [0.24, 0.6],
-  [0.06, 0.76],
-  [0.17, 0.77],
-  [0.04, 0.9],
-  [0.001, 1.05],
-]
-const BROADLEAF: readonly (readonly [number, number])[] = [
-  [0.06, 0],
-  [0.06, 0.3],
-  [0.26, 0.34],
-  [0.38, 0.46],
-  [0.43, 0.58],
-  [0.41, 0.7],
-  [0.34, 0.8],
-  [0.24, 0.88],
-  [0.13, 0.94],
-  [0.05, 0.97],
-  [0.001, 0.98],
-]
-/** The far model: five sides and the outline samples below, 60 triangles. */
-const AROUND_FAR = 5
-const FAR_POINTS = [0, 1, 2, 4, 6, 9, 10]
-
 type Triple = readonly [number, number, number]
 
 const sub3 = (a: Triple, b: Triple): [number, number, number] => [
@@ -181,6 +150,7 @@ function addTube(
     readonly part: (ring: number) => Part
     readonly swell?: (ring: number, spoke: number) => number
     readonly open?: boolean
+    readonly capRoot?: boolean
   },
 ): void {
   const { sides, twist, part } = shape
@@ -209,6 +179,9 @@ function addTube(
       draft.index.push(a, b, d, a, d, c)
     }
   }
+  if (shape.capRoot === true) {
+    for (let s = 1; s + 1 < sides; s += 1) draft.index.push(at(0, 0), at(0, s + 1), at(0, s))
+  }
   if (shape.open === true) return
   const tip = conifer.length - 1
   for (let s = 1; s + 1 < sides; s += 1) draft.index.push(at(tip, 0), at(tip, s), at(tip, s + 1))
@@ -224,8 +197,8 @@ const boughHash = (k: number, salt: number): number => {
 const BOUGHS = 15
 /** Turned by the golden angle bough to bough, so no two line up and no tier is a propeller. */
 const GOLDEN = Math.PI * (3 - Math.sqrt(5))
-/** How much of the per-tree ragging the near model takes: it is already sculpted. */
-const NEAR_RAG = 0.3
+/** Both models are already sculpted, so neither takes the old lathe's full ragging. */
+const FOLIAGE_RAG = 0.3
 /** The old silhouettes' reach, which the canopy floor (`TREE_TOP`) is set by. */
 const CONIFER_REACH = 0.36
 const BROADLEAF_REACH = 0.43
@@ -240,12 +213,40 @@ const v = (x: number, y: number, z: number): Triple => [x, y, z]
  * length, droop, thickness and turn from its number. Conifer boughs
  * shorten up the stem and arch out and down; broadleaf boughs fan out
  * over the dome, fat and rounded. Darker inside than at the tips.
+ * Far: the same trunk and crown simplified, with every third bough retained
+ * at its original angle/height/variation id. Six trunk triangles, fourteen
+ * crown triangles and five eight-triangle boughs with both ends capped keep the total at sixty.
  */
-function nearTree(): THREE.BufferGeometry {
+function treeModel(detail: 'near' | 'far'): THREE.BufferGeometry {
+  const near = detail === 'near'
+  const ringsOf = (line: Line, part: 'trunk' | 'crown' | 'bough'): number[] => {
+    if (near) return line.map((_point, ring) => ring)
+    if (part === 'bough') return [1, 2]
+    if (part === 'crown') return [1, 2, line.length - 1]
+    return [0, line.length - 1]
+  }
+  const tube = (
+    conifer: Line,
+    broadleaf: Line,
+    shape: Parameters<typeof addTube>[3],
+    part: 'trunk' | 'crown' | 'bough',
+  ): void => {
+    const rings = ringsOf(conifer, part)
+    addTube(
+      draft,
+      conifer.filter((_point, ring) => rings.includes(ring)),
+      broadleaf.filter((_point, ring) => rings.includes(ring)),
+      {
+        ...shape,
+        sides: near ? shape.sides : 3,
+        capRoot: !near && part !== 'trunk',
+        part: (ring) => shape.part(rings[ring] ?? 0),
+      },
+    )
+  }
   const draft: TreeDraft = { conifer: [], broadleaf: [], color: [], bough: [], index: [] }
   // The trunk, open at the top inside the crown.
-  addTube(
-    draft,
+  tube(
     [
       [v(0, 0, 0), 0.07],
       [v(0, 0.12, 0), 0.05],
@@ -262,14 +263,14 @@ function nearTree(): THREE.BufferGeometry {
       sides: 6,
       twist: 0.3,
       part: () => ({ shade: 'bark', rag: 0, bough: -1 }),
-      swell: (ring, s) => (ring === 0 && s % 2 === 0 ? 1.4 : 1),
+      swell: (ring, s) => (ring === 0 && (!near || s % 2 === 0) ? 1.4 : 1),
       open: true,
     },
+    'trunk',
   )
   // The crown's mass, darker within.
   const massShade = [0.7, 0.76, 0.82, 0.9, 0.96]
-  addTube(
-    draft,
+  tube(
     [
       [v(0, 0.3, 0), 0.035],
       [v(0, 0.36, 0), 0.17],
@@ -287,11 +288,18 @@ function nearTree(): THREE.BufferGeometry {
     {
       sides: 6,
       twist: 0,
-      part: (ring) => ({ shade: massShade[ring] ?? 0.9, rag: NEAR_RAG, bough: -1 }),
+      part: (ring) => ({
+        shade: massShade[ring] ?? 0.9,
+        rag: FOLIAGE_RAG,
+        bough: -1,
+      }),
     },
+    'crown',
   )
   const boughShade = [0.76, 0.9, 1]
-  for (let k = 0; k < BOUGHS; k += 1) {
+  for (let bough = 0; bough < (near ? BOUGHS : 5); bough += 1) {
+    // Far trees retain every third bough at its original angle and height.
+    const k = near ? bough : bough * 3 + 1
     const t = (k + 0.5) / BOUGHS
     const angle = k * GOLDEN + (boughHash(k, 1) - 0.5) * 0.5
     const cos = Math.cos(angle)
@@ -329,11 +337,16 @@ function nearTree(): THREE.BufferGeometry {
       [middle, fat * 1.15],
       [to, fat * 0.7],
     ]
-    addTube(draft, conifer, broadleaf, {
-      sides: 4,
-      twist: boughHash(k, 6) * Math.PI,
-      part: (ring) => ({ shade: boughShade[ring] ?? 1, rag: NEAR_RAG, bough: t }),
-    })
+    tube(
+      conifer,
+      broadleaf,
+      {
+        sides: 4,
+        twist: boughHash(k, 6) * Math.PI,
+        part: (ring) => ({ shade: boughShade[ring] ?? 1, rag: FOLIAGE_RAG, bough: t }),
+      },
+      'bough',
+    )
   }
   const geometry = new THREE.BufferGeometry()
   const conifer = new Float32Array(draft.conifer)
@@ -376,59 +389,11 @@ function vertexNormals(positions: Float32Array, index: readonly number[]): Float
   return out
 }
 
-/** Past this far from the eye, in radii, a patch's trees use the far model. */
-export const TREE_DETAIL_REACH = 0.05
+/** Keep the full crown through the middle distance, then use its 60-triangle proxy. */
+export const TREE_DETAIL_REACH = 0.065
 
-/** The far lathe only. Its broadleaf lathe is copied off and disposed. */
-const farModel = (
-  conifer: readonly (readonly [number, number])[],
-  broadleaf: readonly (readonly [number, number])[],
-): THREE.BufferGeometry => {
-  const lathe = (outline: readonly (readonly [number, number])[]): THREE.LatheGeometry =>
-    new THREE.LatheGeometry(
-      outline.map(([r, y]) => new THREE.Vector2(r, y)),
-      AROUND_FAR,
-    )
-  const tree = lathe(conifer)
-  const crown = lathe(broadleaf)
-  const round = crown.getAttribute('position')
-  for (let k = 0; k < round.count; k += 1) {
-    const x = round.getX(k)
-    const y = round.getY(k)
-    const z = round.getZ(k)
-    const bump = y > 0.33 ? 1 + 0.14 * Math.sin(x * 23 + y * 17) * Math.cos(z * 19 - y * 11) : 1
-    round.setXYZ(k, x * bump, y, z * bump)
-  }
-  crown.computeVertexNormals()
-  tree.computeVertexNormals()
-  tree.setAttribute('broadleaf', new THREE.BufferAttribute(Float32Array.from(round.array), 3))
-  tree.setAttribute(
-    'broadleafNormal',
-    new THREE.BufferAttribute(Float32Array.from(crown.getAttribute('normal').array), 3),
-  )
-  crown.dispose()
-  const count = tree.getAttribute('position').count
-  const colours = new Float32Array(count * 3)
-  const rings = conifer.length
-  for (let k = 0; k < count; k += 1) {
-    const ring = k % rings
-    const bark = ring < 2
-    colours[k * 3] = bark ? TRUNK.r : LEAF.r
-    colours[k * 3 + 1] = bark ? TRUNK.g : LEAF.g
-    colours[k * 3 + 2] = bark ? TRUNK.b : LEAF.b
-  }
-  tree.setAttribute('color', new THREE.BufferAttribute(colours, 3))
-  // The whole of the per-tree ragging, as before, and on no bough.
-  const bough = new Float32Array(count * 2)
-  for (let k = 0; k < count; k += 1) bough.set([1, -1], k * 2)
-  tree.setAttribute('treeBough', new THREE.BufferAttribute(bough, 2))
-  tree.deleteAttribute('uv')
-  return tree
-}
-const MODEL = nearTree()
-const pick = (outline: readonly (readonly [number, number])[]): (readonly [number, number])[] =>
-  FAR_POINTS.map((k) => outline[k] ?? [0, 0])
-const MODEL_FAR = farModel(pick(CONIFER), pick(BROADLEAF))
+const MODEL = treeModel('near')
+const MODEL_FAR = treeModel('far')
 
 /** Draw a patch's trees with the near model or the far one (`TREE_DETAIL_REACH`). */
 export function setTreeDetail(mesh: THREE.Mesh, near: boolean): void {
@@ -642,9 +607,8 @@ const TREE_PLACE = /* glsl */ `
   float boughOwn = fract(sin(treeBough.y * 91.7 + treeWood.x * 47.3) * 43758.5453);
   shape.xz *= mix(1.0, boughOwn < 0.16 ? 0.5 : mix(0.82, 1.16, boughOwn), onBough);
   shape.y -= onBough * (1.0 - treeFate.z) * length(shape.xz) * (boughOwn - 0.5) * 0.24;
-  // The ragging below is for the far lathe, whole (treeBough.x 1); the
-  // near model is sculpted already and takes a little of it, or its
-  // facets, lit by normals the ragging never moved, turned harsh.
+  // Both crown models are sculpted already and take only a little
+  // ragging, so crossing the detail boundary keeps their shading alike.
   float leafy = step(0.3, shape.y) * treeBough.x;
   float around = atan(shape.z, shape.x);
   // A conifer's tiers each their own width; a broadleaf's crown lobed.

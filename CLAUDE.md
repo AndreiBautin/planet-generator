@@ -264,3 +264,7 @@ that came out of it → a line here.
   not a compile or the driver); not found.
 - The polish series is closed at the user's request: do not propose more
   look work unprompted.
+
+- Near and far tree proxies share treeModel crown shapes, shading and retained
+  bough ids; keep the far foliage closed and at 60 triangles. Do not restore
+  the old lathe as a distance shortcut: its silhouette change was visible.

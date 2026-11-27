@@ -95,7 +95,7 @@ describe('tree models', () => {
   const normal = near.getAttribute('normal')
   const color = near.getAttribute('color')
 
-  it('stays inside the near budget and the old silhouette, and keeps the far lathe at 60', () => {
+  it('stays inside the near budget and the old silhouette, and keeps the simplified crown at 60', () => {
     expect(trianglesOf(near)).toBeLessThanOrEqual(360)
     expect(trianglesOf(near)).toBeGreaterThan(300)
     setTreeDetail(mesh, false)
@@ -264,14 +264,76 @@ describe('tree models', () => {
     expect(lengths.size).toBe(15)
   })
 
-  it('takes only a little of the far lathe’s ragging, and the far lathe all of it', () => {
+  it('keeps far crown variation and shading consistent with the near tree', () => {
     const bough = near.getAttribute('treeBough')
-    for (let k = 0; k < bough.count; k += 1) expect(bough.getX(k)).toBeLessThanOrEqual(0.3 + 1e-6)
+    const nearIds = new Set<number>()
+    for (let k = 0; k < bough.count; k += 1) {
+      expect(bough.getX(k)).toBeLessThanOrEqual(0.3 + 1e-6)
+      if (bough.getY(k) >= 0) nearIds.add(bough.getY(k))
+    }
     setTreeDetail(mesh, false)
-    const far = mesh.geometry.getAttribute('treeBough')
+    const farGeometry = mesh.geometry
+    const far = farGeometry.getAttribute('treeBough')
+    const farIds = new Set<number>()
     for (let k = 0; k < far.count; k += 1) {
-      expect(far.getX(k)).toBe(1)
-      expect(far.getY(k)).toBeLessThan(0)
+      expect(far.getX(k)).toBeLessThanOrEqual(0.3 + 1e-6)
+      if (far.getY(k) >= 0) farIds.add(far.getY(k))
+    }
+    expect(farIds.size).toBeGreaterThan(0)
+    expect(farIds.size).toBeLessThan(nearIds.size)
+    for (const id of farIds) expect(nearIds.has(id)).toBe(true)
+    const leafShade = (geometry: THREE.BufferGeometry): number => {
+      const colour = geometry.getAttribute('color')
+      const shades = Array.from({ length: colour.count }, (_, k) => colour.getY(k)).filter(
+        (g) => g >= 0.5,
+      )
+      expect(Math.min(...shades)).toBeGreaterThanOrEqual(0.65)
+      expect(Math.min(...shades)).toBeLessThan(0.85)
+      return shades.reduce((sum, g) => sum + g, 0) / shades.length
+    }
+    expect(Math.abs(leafShade(farGeometry) - leafShade(near))).toBeLessThan(0.08)
+    for (const [name, height, reach] of [
+      ['position', 1.05, 0.36],
+      ['broadleaf', 0.98, 0.43],
+    ] as const) {
+      const shape = farGeometry.getAttribute(name)
+      const normals = farGeometry.getAttribute(name === 'position' ? 'normal' : 'broadleafNormal')
+      for (let k = 0; k < shape.count; k += 1) {
+        expect(Number.isFinite(shape.getX(k) + shape.getY(k) + shape.getZ(k))).toBe(true)
+        expect(shape.getY(k)).toBeLessThanOrEqual(height)
+        expect(Math.hypot(shape.getX(k), shape.getZ(k))).toBeLessThanOrEqual(reach)
+        expect(Math.hypot(normals.getX(k), normals.getY(k), normals.getZ(k))).toBeCloseTo(1, 3)
+      }
+    }
+    setTreeDetail(mesh, true)
+  })
+
+  it('closes the simplified foliage so back-face culling cannot reveal hollow bough roots', () => {
+    setTreeDetail(mesh, false)
+    const geometry = mesh.geometry
+    const index = geometry.getIndex()
+    if (index === null) throw new Error('far tree is indexed')
+    const edges = new Map<string, { a: number; b: number; count: number }>()
+    for (let t = 0; t < index.count; t += 3) {
+      const [ia, ib, ic] = [index.getX(t), index.getX(t + 1), index.getX(t + 2)] as const
+      for (const [a, b] of [
+        [ia, ib],
+        [ib, ic],
+        [ic, ia],
+      ] as const) {
+        const key = [Math.min(a, b), Math.max(a, b)].join(',')
+        const found = edges.get(key)
+        edges.set(key, { a, b, count: (found?.count ?? 0) + 1 })
+      }
+    }
+    const colour = geometry.getAttribute('color')
+    for (const { a, b, count } of edges.values()) {
+      expect(count).toBeLessThanOrEqual(2)
+      if (count === 1) {
+        // Only the trunk ends may be open: they are buried in ground/crown.
+        expect(colour.getY(a)).toBeLessThan(0.5)
+        expect(colour.getY(b)).toBeLessThan(0.5)
+      }
     }
     setTreeDetail(mesh, true)
   })
