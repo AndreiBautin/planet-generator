@@ -171,6 +171,12 @@ decision, in the commit message.
   replacing them with radial swell normals flattens cascades. Stream noise
   filters by its flow-coordinate footprint, and phase offsets stay fixed
   across wraps; changing the noise seed popped the visible phase.
+- **Stream motion uses river material coordinates** (`river-travel.ts`),
+  sampled only in workers. `travel` is a water vec4: fine/parent outlet
+  distance, fine/parent lateral position. Extend it over hidden bank vertices,
+  interpolate it with ground morph/stitch and transfer its buffer. Zeroing bank
+  coordinates filtered motion out of narrow creeks. Do not add it to ground's
+  already full attribute list or put drainage work on the page.
 - **The swell is one table** (`swell.ts`): the water shader is generated
   from it and ships ride it by `swellHeaveAt`. Its steepnesses are held
   short of folding by `swell.test.ts`.

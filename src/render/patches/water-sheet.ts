@@ -20,6 +20,8 @@ export interface WaterSheet {
    * swell and no surf on it, and its shallows read by its own depth.
    */
   readonly inland: Float32Array
+  /** River distance and signed cross-channel position: fine/parent pairs. */
+  readonly travel: Float32Array
 }
 
 export function waterSheetOf(patch: {
@@ -27,6 +29,7 @@ export function waterSheetOf(patch: {
   readonly coarsePositions: Float32Array
   readonly water: Float32Array
   readonly dry: Float32Array
+  readonly travel?: Float32Array
 }): WaterSheet {
   const count = patch.positions.length / 3
   const positions = new Float32Array(count * 3)
@@ -150,5 +153,12 @@ export function waterSheetOf(patch: {
   for (let vertex = grid; vertex < count; vertex += 1)
     settled[vertex] = settled[hangs[vertex - grid] ?? 0] ?? 0
   inland.set(settled)
-  return { positions, normals, depth, coarseDepth, inland }
+  return {
+    positions,
+    normals,
+    depth,
+    coarseDepth,
+    inland,
+    travel: patch.travel ?? new Float32Array(count * 4),
+  }
 }

@@ -292,3 +292,35 @@ describe('inland shore containment', () => {
     expect(dry).toBeGreaterThan(0)
   })
 })
+
+it('carries river material coordinates through hidden banks and parent interpolation', () => {
+  const seed = parseSeed('83tzj46')
+  if (seed === undefined) throw new Error('river seed must parse')
+  const patch = samplePatch(createPlanet(seed), { face: 0, level: 6, x: 60, y: 29 }, 16)
+  const travel = patch.sea?.travel
+  expect(travel).toBeDefined()
+  if (travel === undefined) throw new Error('river sheet missing')
+  expect(travel.every(Number.isFinite)).toBe(true)
+  let wet = 0
+  let bank = 0
+  for (let v = 0; v < 17 * 17; v += 1) {
+    if ((travel[v * 4] ?? 0) <= 0) continue
+    if (patch.dry[v] === 0) wet += 1
+    else bank += 1
+  }
+  expect(wet).toBeGreaterThan(0)
+  expect(bank).toBeGreaterThan(0)
+  // An odd/odd vertex blends the two ends of the parent's diagonal,
+  // for both distance and lateral position, exactly as the ground does.
+  for (let j = 1; j < 16; j += 2)
+    for (let i = 1; i < 16; i += 2) {
+      const v = j * 17 + i
+      const a = (j - 1) * 17 + i + 1
+      const b = (j + 1) * 17 + i - 1
+      for (const component of [0, 2])
+        expect(travel[v * 4 + component + 1]).toBeCloseTo(
+          ((travel[a * 4 + component] ?? 0) + (travel[b * 4 + component] ?? 0)) / 2,
+          6,
+        )
+    }
+})

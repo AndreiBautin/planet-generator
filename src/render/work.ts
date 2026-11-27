@@ -179,6 +179,7 @@ export function transferables(result: WorkResult): Transferable[] {
               result.patch.sea.depth.buffer,
               result.patch.sea.coarseDepth.buffer,
               result.patch.sea.inland.buffer,
+              result.patch.sea.travel.buffer,
             ]),
       ]
   }

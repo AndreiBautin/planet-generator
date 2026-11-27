@@ -14,6 +14,7 @@ import { SEA_RADIUS } from '../water'
 import { directionOn, patchAngle, patchUv, type PatchKey } from './cube'
 import { waterSheetOf, type WaterSheet } from './water-sheet'
 import { dryWaterLevel } from './shore-level'
+import { riverSectionAt } from './river-travel'
 
 /**
  * One patch of ground as typed arrays: a grid of (segments + 1)² vertices
@@ -218,6 +219,7 @@ export function samplePatch(planet: Planet, key: PatchKey, segments: number): Pa
   const mist = new Float32Array(vertexCount(segments))
   const rapids = new Float32Array(vertexCount(segments))
   const current = new Float32Array(vertexCount(segments) * 3)
+  const travel = new Float32Array(vertexCount(segments) * 4)
   const reef = new Float32Array(vertexCount(segments))
   const farm = new Float32Array(vertexCount(segments))
   // No clearings or fields where nothing is built (scenery.ts): the wood
@@ -231,6 +233,8 @@ export function samplePatch(planet: Planet, key: PatchKey, segments: number): Pa
   // borders included, so a shore at a patch's edge is read the same from
   // both sides of it.
   const wet = new Float32Array(ring * ring)
+  const wideTravel = new Float32Array(ring * ring)
+  const wideAcross = new Float32Array(ring * ring)
   // The planet's rivers and lakes, made once and shared by every patch
   // (generation/hydrology.ts). A molten world's lowland runs with lava, not water.
   const hydrology = planet.molten ? undefined : hydrologyOf(planet)
@@ -272,6 +276,11 @@ export function samplePatch(planet: Planet, key: PatchKey, segments: number): Pa
       wide[at] = x * radius
       wide[at + 1] = y * radius
       wide[at + 2] = z * radius
+      if (hydrology !== undefined && river > 0.2) {
+        const section = riverSectionAt(hydrology, [x, y, z], near)
+        wideTravel[(j + 2) * ring + (i + 2)] = section.travel
+        wideAcross[(j + 2) * ring + (i + 2)] = section.across
+      }
       if (i < 0 || j < 0 || i > segments || j > segments) continue
       if (hydrology !== undefined) {
         // Mist fills a valley from its floor up to a level, flat on top, so
@@ -297,6 +306,8 @@ export function samplePatch(planet: Planet, key: PatchKey, segments: number): Pa
         water[j * side + i] =
           surface.height < 0 ? SEA_RADIUS : Math.max(SEA_RADIUS, 1 + liftOf(level, planet.relief))
       }
+      travel[(j * side + i) * 4] = wideTravel[(j + 2) * ring + (i + 2)] ?? 0
+      travel[(j * side + i) * 4 + 2] = wideAcross[(j + 2) * ring + (i + 2)] ?? 0
       wetted[j * side + i] = river
       if (river > 0.2 && Number.isFinite(level) && surface.height >= 0) {
         const w = Math.min(1, river)
@@ -395,11 +406,20 @@ export function samplePatch(planet: Planet, key: PatchKey, segments: number): Pa
       if ((water[vertex] ?? 0) > 0) continue
       let spill = 0
       let besideSea = false
+      let travelSum = 0
+      let acrossSum = 0
+      let travelCount = 0
       for (let dj = -1; dj <= 1; dj += 1) {
         for (let di = -1; di <= 1; di += 1) {
           const nearby = wet[(j + 2 + dj) * ring + (i + 2 + di)] ?? 0
           spill = Math.max(spill, nearby)
           if (nearby > 0 && nearby <= SEA_RADIUS + 1e-6) besideSea = true
+          const neighbourTravel = wideTravel[(j + 2 + dj) * ring + (i + 2 + di)] ?? 0
+          if (nearby > 0 && neighbourTravel > 0) {
+            travelSum += neighbourTravel
+            acrossSum += wideAcross[(j + 2 + dj) * ring + (i + 2 + di)] ?? 0
+            travelCount += 1
+          }
         }
       }
       const ground = Math.hypot(
@@ -414,6 +434,12 @@ export function samplePatch(planet: Planet, key: PatchKey, segments: number): Pa
       // beach as a tilted pane, and a coastal plain stood in glassy shards.
       // It is dry all the same: the water fades out towards it.
       water[vertex] = dryWaterLevel(ground, spill, besideSea)
+      // Carry the phase across the hidden bank extension too. Resetting
+      // it to zero filtered all motion out of a single-vertex-wide creek.
+      if (travelCount > 0) {
+        travel[vertex * 4] = travelSum / travelCount
+        travel[vertex * 4 + 2] = acrossSum / travelCount
+      }
       dry[vertex] = 1
     }
   }
@@ -631,6 +657,8 @@ export function samplePatch(planet: Planet, key: PatchKey, segments: number): Pa
           coarsePattern[vertex * 4 + k] =
             (coarsePattern[vertex * 4 + k] ?? 0) + (pattern[from * 4 + k] ?? 0) * share
         }
+        travel[vertex * 4 + 1] = (travel[vertex * 4 + 1] ?? 0) + (travel[from * 4] ?? 0) * share
+        travel[vertex * 4 + 3] = (travel[vertex * 4 + 3] ?? 0) + (travel[from * 4 + 2] ?? 0) * share
         ice[vertex * 2 + 1] = (ice[vertex * 2 + 1] ?? 0) + (ice[from * 2] ?? 0) * share
         for (let k = 0; k < 4; k += 1) {
           ground[vertex * 8 + 4 + k] =
@@ -673,6 +701,7 @@ export function samplePatch(planet: Planet, key: PatchKey, segments: number): Pa
         coarsePattern[skirt * 4 + k] = coarsePattern[vertex * 4 + k] ?? 0
       water[skirt] = water[vertex] ?? 0
       dry[skirt] = dry[vertex] ?? 0
+      for (let k = 0; k < 4; k += 1) travel[skirt * 4 + k] = travel[vertex * 4 + k] ?? 0
       mist[skirt] = mist[vertex] ?? 0
       rapids[skirt] = rapids[vertex] ?? 0
       reef[skirt] = reef[vertex] ?? 0
@@ -706,7 +735,7 @@ export function samplePatch(planet: Planet, key: PatchKey, segments: number): Pa
     ground,
     water,
     dry,
-    sea: hasSea ? waterSheetOf({ positions, coarsePositions, water, dry }) : undefined,
+    sea: hasSea ? waterSheetOf({ positions, coarsePositions, water, dry, travel }) : undefined,
   }
 }
 

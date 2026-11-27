@@ -201,3 +201,17 @@ Native Chrome rendered the documented creek and frozen sea and showed no
 Console shader errors. Ripples and foam are judged visually, without
 asserting screenshots or duplicating shader code in a unit test. Exact
 motion quality, every LOD seam and phone performance remain unmeasured.
+
+### River material transport (2026-11-27)
+
+`river-travel.test.ts` checks decreasing distance along a river, confluence
+agreement, signed lateral position carried downstream, caching, malformed
+receivers/cycles and actual generated segments. `patch-data.test.ts` checks
+nonzero phase on wet and hidden bank vertices and exact parent-diagonal
+interpolation. `work.test.ts` checks buffer transfer and skirt values;
+`terrain.test.ts` checks the vec4 material coordinate and the water attribute
+budget on quarter meshes. These tests catch transport/composition failures,
+not whether motion looks like fluid. Native motion, shader compilation and
+visual limits are recorded separately in the external acceptance receipt.
+There is no full fluid simulation, and no claim that every meander, confluence
+or LOD seam has been visually accepted.

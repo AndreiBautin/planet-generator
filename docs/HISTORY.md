@@ -2991,3 +2991,44 @@ Blender is suitable for future reusable shoreline meshes or baked tileable
 normal/foam maps. A fluid bake for each generated seed would not scale;
 course, depth, current and placement stay procedural. No Blender asset,
 new dependency, texture download or external paid service was added here.
+
+## Follow river coordinates instead of moving highlights (2026-11-27)
+
+The previous creek material was rejected in motion: static-looking water with
+white lighting passing over it. This replaces its two-phase noise advection.
+Claude implemented `patches/river-travel.ts` and its initial numerical tests.
+The render worker caches receiver-chain distances per Hydrology, without
+mutating generation, and samples distance to the outlet along the nearest
+active river segment. The parent integration added signed cross-channel
+coordinates. A foam parcel's longitudinal progress and lateral coordinate
+now both follow that river frame, rather than illuminating fixed world noise.
+Tests prove downstream decline, matching travel at a tributary join, signed
+cross-channel position, deterministic caching, finite malformed input and
+positive downstream decline on generated rivers.
+
+`patch-data.ts` samples these values worker-side, extends them across hidden
+banks and computes parent interpolants with the ground's diagonal rule.
+`water-sheet.ts`, `work.ts` and `terrain.ts` carry the four floats as one water
+attribute: distance fine/parent and lateral position fine/parent. It is
+transferred, including skirts, and shared by quarter meshes. Water uses 14
+attribute slots; ground stays at 16. Numerical tests check the transfer,
+parent interpolation and nonzero bank extension, which prevents motion from
+being filtered away in a single-vertex-wide creek.
+
+`water-detail.ts` moves foam parcels with `distance * 450 + time * 0.65`:
+the constant-phase surface moves towards decreasing distance, downstream.
+Parcel opacity is zero at identity changes. Detail noise is expressed in
+parcel-progress and cross-channel coordinates, with pixel-footprint filtering.
+A small radial surface ripple follows the same phase, capped at 12% of local
+depth and 0.000025 planet radii, fading at dry banks and distance. Terrain and
+flight collision surfaces do not move. Stream specular, clearcoat and normal
+highlight strength are reduced so light bands do not carry the whole effect.
+
+Grok's bounded design review highlighted nearest-segment and LOD discontinuity
+risks; the parent-field and bank tests cover data composition, not all visual
+seams. Its claim that the selected phase required distance to increase towards
+the outlet was not adopted: solving d*450+t*.65=constant gives decreasing d,
+which is the direction tested by the helper. Meanders are still sampled from
+the nearby straight receiver segment, not a continuous fluid solver. Cross-
+channel frames can change at junctions or switches between unrelated rivers.
+Existing angular banks and local water/terrain panes remain unresolved.

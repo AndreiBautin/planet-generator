@@ -592,7 +592,7 @@ export class Terrain {
 
     if (patch.sea !== undefined) {
       // The sheet itself is made in the worker (water-sheet.ts).
-      const { positions, normals, depth, coarseDepth, inland } = patch.sea
+      const { positions, normals, depth, coarseDepth, inland, travel } = patch.sea
       const count = positions.length / 3
       const water = new THREE.BufferGeometry()
       water.setAttribute('position', new THREE.BufferAttribute(positions, 3))
@@ -605,6 +605,7 @@ export class Terrain {
       water.setAttribute('rapids', new THREE.BufferAttribute(patch.rapids, 1))
       water.setAttribute('dry', new THREE.BufferAttribute(patch.dry, 1))
       water.setAttribute('current', new THREE.BufferAttribute(patch.current, 3))
+      water.setAttribute('travel', new THREE.BufferAttribute(travel, 4))
       water.setAttribute('coarsePosition', new THREE.BufferAttribute(patch.coarsePositions, 4))
       // The dry sheet follows the same stitched edge as its ground.
       water.setAttribute('stitch', stitch)

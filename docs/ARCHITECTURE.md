@@ -103,7 +103,10 @@ and pressing Fly:
    mist, the trees on the ground's own vertices) and the water sheet
    (`patches/water-sheet.ts`), as transferred typed arrays. The sheet's inland
    normals follow neighbouring wet levels, while `water-detail.ts` uses the
-   same sampled downhill current for stream ripples and foam.
+   same sampled downhill current for stream ripples and foam. River material
+   coordinates from `patches/river-travel.ts` travel through the worker's sheet
+   and `work.ts` transfer list to a water-only attribute in `terrain.ts`;
+   `water-detail.ts` uses them for downstream foam and a bounded surface ripple.
 6. When the whole faces and the clouds are in, the scene builds the sky,
    air and heavens round the new world and **compiles its shader programs
    first** (`precompile`, so its first frame does not stall), then swaps it

@@ -45,6 +45,8 @@ describe('the patch job', () => {
     expect(patch.sea.positions.length).toBe(patch.positions.length)
     expect(patch.sea.depth.length).toBe(patch.positions.length / 3)
     expect(transferables(result)).toContain(patch.sea.depth.buffer)
+    expect(patch.sea.travel).toHaveLength(patch.sea.depth.length * 4)
+    expect(transferables(result)).toContain(patch.sea.travel.buffer)
     // Each skirt vertex takes the water of the grid vertex it hangs from:
     // the one with its own direction (what string keys matched before).
     const count = patch.positions.length / 3
@@ -67,6 +69,8 @@ describe('the patch job', () => {
       expect(patch.sea.depth[v]).toBe(patch.sea.depth[from])
       expect(patch.sea.coarseDepth[v]).toBe(patch.sea.coarseDepth[from])
       expect(patch.sea.inland[v]).toBe(patch.sea.inland[from])
+      for (let k = 0; k < 4; k += 1)
+        expect(patch.sea.travel[v * 4 + k]).toBe(patch.sea.travel[from * 4 + k])
     }
   })
 })

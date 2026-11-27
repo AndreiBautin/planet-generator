@@ -56,6 +56,8 @@ it('shares the live shoreline stitch across land, water and their quarter meshes
       expect(sheets).toHaveLength(5)
       for (const sheet of sheets) {
         expect(sheet.geometry.getAttribute('stitch')).toBe(stitch)
+        expect(sheet.geometry.getAttribute('travel').itemSize).toBe(4)
+        expect(Object.keys(sheet.geometry.attributes).length).toBeLessThanOrEqual(16)
         // An edge easing written by Terrain is immediately visible to both.
         stitch.setX(0, 0.75)
         expect(sheet.geometry.getAttribute('stitch').getX(0)).toBe(0.75)
