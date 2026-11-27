@@ -53,21 +53,26 @@ export function fineReliefAt(
   // or the whole planet crumples like paper seen from orbit.
   const mountain = smooth(0.18, 0.55, surface.height)
   const scale = 0.4 + planet.dials.roughness * 0.6
-  // Below the mask this is the previous lowland mix, including its crags
-  // and grain. The ridge term only ever applied with `mountain`, so a
-  // point outside the mask is unchanged.
-  const lowland = (hills * 0.5 + crags * 0.35 + grain * 0.18) * scale
+  // Blend out of the complete previous field. Lowlands, dune seas and
+  // molten worlds keep their relief; only high ground opens the new range.
+  const previous =
+    (ridgeRaw ** 1.4 * 1.2 * mountain +
+      hills * 0.5 * (1 - mountain) +
+      crags * 0.35 +
+      grain * 0.18) *
+    scale
   const dunes = duneWeight(planet, surface)
-  const range = mountain * (1 - dunes)
+  const range = planet.molten ? 0 : mountain * (1 - dunes)
   const alpine = range > 0 ? alpineRelief(planet, qx, qy, qz, bx, ridgeRaw, crags, hills, grain) : 0
-  const rough = lowland * (1 - range) + alpine * scale * range
+  const rough = previous * (1 - range) + alpine * scale * range
 
-  // Warmth, not the hard biome cut: the snow line is a band, so a ridge
-  // does not step when the biome label flips. Deep cold is still full cover.
-  const snowCover = 1 - smooth(-0.36, -0.24, surface.warmth)
+  // Smooth the snow line only as the mountain mask opens. Outside it,
+  // preserve the existing snow, lowland and seabed paths exactly.
+  const previousSnow = surface.biome === 'snow' ? 1 : 0
+  const snowCover = previousSnow * (1 - range) + (1 - smooth(-0.36, -0.24, surface.warmth)) * range
   if (dunes <= 0 && snowCover <= 0) return rough
 
-  const lowlandSnow = snowCover * (1 - mountain)
+  const lowlandSnow = snowCover * (1 - range)
   let relief = rough * (1 - Math.max(dunes, lowlandSnow))
   if (dunes > 0) {
     // Ridges stretched along one direction, bent a little by a slower
@@ -84,7 +89,7 @@ export function fineReliefAt(
     const swell = fbm(planet.fine, px * 38, py * 38, pz * 38, 2) * 0.5 + 0.5
     const packed = swell * 0.9 + grain * 0.08
     relief += packed * lowlandSnow
-    const alpineSnow = snowCover * mountain
+    const alpineSnow = snowCover * range
     const backbone = rough * 0.84 + packed * 0.22
     relief = relief * (1 - alpineSnow) + backbone * alpineSnow
   }

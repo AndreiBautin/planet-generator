@@ -1,5 +1,22 @@
 # History
 
+## 2026-11-27 ? Keep the mountain pass inside its landform boundary
+
+The parent review compared the relief asset against `85ac8c4`, including
+cold lowland and sea ice. Smoothing snow by warmth everywhere changed
+those paths; high molten ground also inherited the new alpine shape.
+The range now blends out of the complete previous relief field, is closed
+on molten worlds, and opens the smoother snow band only with the mountain
+mask. Five pre-change values guard cold land, seabed, snow drifts, dunes
+and molten high ground. A separate source comparison across four seeds
+found exact agreement at 28,692 lowland or molten samples.
+
+Native Chrome review at seed `83tzj46`,
+`shot=g,-2.5,-112.5,0,40,13,-8`, showed distinct peaks and branching gullies
+against the same baseline view. That checks one desktop viewpoint, not all
+seeds, LOD transitions or phone performance. Mountain material integration
+is a separate pass; no palms, coastal props or wildlife were changed.
+
 ## 2026-11-27 — Highland relief keeps a ridge spine under snow
 
 `fineReliefAt` used to throw away every ridge once a point was labelled

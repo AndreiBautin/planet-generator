@@ -105,6 +105,25 @@ describe('fine relief', () => {
     )
   })
 
+  it('preserves cold lowland, seabed, drifts, dunes and molten relief outside the mountain pass', () => {
+    const planet = createPlanet(seed)
+    // Values measured from the pre-mountain source (85ac8c4), not the new
+    // implementation. Smoothing the snow band must not spread into them.
+    const cases: readonly [Partial<Surface>, boolean, number][] = [
+      [{ height: 0.1, warmth: -0.26, biome: 'land', moisture: 0.55 }, false, 0.28581652192018653],
+      [{ height: -0.1, warmth: -0.7, biome: 'sea-ice' }, false, 0.28581652192018653],
+      [{ height: 0.1, warmth: -0.7, biome: 'snow' }, false, 0.5143322130528024],
+      [{ height: 0.1, warmth: 0.85, biome: 'land' }, false, 0.3586880190519613],
+      [{ height: 0.9, warmth: 0.6, biome: 'highland' }, true, 0.25895669003289573],
+    ]
+    for (const [surface, molten, expected] of cases) {
+      expect(fineReliefAt({ ...planet, molten }, 0.3, 0.4, 0.86, spot(surface))).toBeCloseTo(
+        expected,
+        12,
+      )
+    }
+  })
+
   it('raises a ridge spine on high ground and keeps it under snow', () => {
     const planet = createPlanet(seed, { water: 0.55, temperature: 0, roughness: 1, season: 0.25 })
     const land = spot({ height: 0.9, biome: 'highland', warmth: 0.15, moisture: 0.35 })
