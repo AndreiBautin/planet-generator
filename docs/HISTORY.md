@@ -1,5 +1,53 @@
 # History
 
+## Clearer creek surface (2026-11-27)
+
+The obstacle-aware current still looked like slime: the material forced a
+dark green, nearly opaque body, suppressed reflections, and reused one wide
+sinusoid for lift, shading and parcel-shaped white strings. Claude's material
+revision in `water-detail.ts` uses the existing travel/across coordinates for
+three filtered moving noise octaves, with a gentler octave in slack water. It
+reduces the bounded vertex lift, removes the periodic body-colour wave and
+restricts broken foam to energetic runs, rapids and obstacle wakes.
+
+The creek mask lowers shallow alpha so the already-rendered bed shows through,
+uses a restrained neutral body tint and restores the rippled surface's sky and
+sun response. Its height derivatives are scaled by the distance covered by a
+pixel before `detailBump`, whose screen axes are unit vectors. Unresolved
+octaves feed roughness instead of sparkling. Clearcoat is disabled on the
+creek because its separate smooth normal would overlay an unrippled sheen.
+Ocean, lake and frozen-surface paths remain outside the creek mask. There are
+no additional vertex attributes, assets or dependencies.
+
+Native integration found bright shard-like glints and excessive foam in that
+first candidate. The parent reduced slope amplitudes and softened the residual
+slope toward a 0.12 limit rather than a hard 0.6, raised baseline roughness, removed the inverse-
+alpha reflection boost, and reduced the maximum foam cover. Four height noise
+samples are now evaluated continuously before differentiation, rather than
+turning samples on and off at local masks. This costs four height evaluations
+on shared water fragments; it is bounded, not a measured GPU optimization.
+Claude's follow-up identified the deeper cause: travel-time coordinates stretch
+near obstacles, so noise height divided only by frequency can produce excessive
+world-space slopes. Octave amplitudes now compensate measured travel/across
+coordinate gradients before normal calculation. A later derivative call is not
+undefined merely because its input was calculated conditionally; that part of
+Grok's first review was not accepted as a GLSL correctness finding.
+Raw octave noise is differentiated before the footprint and coordinate-gradient
+weights are applied, avoiding higher-order screen derivatives of those weights.
+
+Grok independently diagnosed the opaque-green and repeating-band problem and
+reviewed a frozen candidate snapshot. Its suggestion to multiply a global
+phase clock by pointwise current was not adopted: the solved travel coordinate
+already carries relative transit time, and a spatially varying clock multiplier
+would introduce a phase gradient that grows with elapsed time. The shader's
+evolving noise is still a visual approximation, not solved water turbulence.
+
+Low alpha is ordinary blending over the drawn bed, not refraction, transmission,
+or reflected banks. Angular banks, sampled-obstacle limits, tile/LOD seams and
+local water/terrain panes are not repaired by this material change. The full
+gate protects composition and numeric guards; actual native view/Console checks
+and remaining appearance limits are recorded outside Git with the control receipt.
+
 ## 2026-11-27 - World-only asset pass: native acceptance and limits
 
 Integrated Grok's `e253e3e` palms and rock stacks and Claude's `d32c8e5`

@@ -11,7 +11,7 @@ import {
   passThrough,
 } from './detail'
 
-/** How fast a creek's surface is carried downstream, in unit-sphere radians a second. */
+/** Artistic advection rate in the distance-like relative-transit coordinate. */
 const CREEK_SPEED = 0.0012
 
 /**
@@ -125,7 +125,7 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
         // shader, written out here), so the sheet heaves where its normals
         // say, and not in one synchronised wave across the whole width.
         float streamWave = 2.0 * (detailNoise(vec3(v_travel * 2400.0 + detailTime * ${String(CREEK_SPEED)} * 2400.0, v_across * 2400.0 * 0.7 + 1.3, detailTime * 0.15 + 1.3 * 3.7)) - 0.5);
-        float streamLift = min(max(seaDepth, 0.0) * 0.06, 0.000012) * streamV * (1.0 - dry) * (1.0 - smoothstep(0.04, 0.16, length((modelViewMatrix * vec4(position, 1.0)).xyz)));
+        float streamLift = min(max(seaDepth, 0.0) * 0.02, 0.000003) * streamV * (1.0 - dry) * (1.0 - smoothstep(0.04, 0.16, length((modelViewMatrix * vec4(position, 1.0)).xyz)));
         waveOffset += normalize(position) * streamWave * streamLift;
         transformed += waveOffset;`,
         )
@@ -200,8 +200,8 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
         // (river-travel.ts: unit-sphere radians downstream and across), so
         // the ripples follow the generated current, bend round the obstacles
         // its travel and wake were solved round, and differ across the
-        // width. Fast water carries four octaves downstream at fixed rates
-        // (none shears, none resets); slack water keeps two slow ones. Each
+        // width. Fast water carries three octaves downstream at fixed rates
+        // (none shears, none resets); slack water keeps one slow one. Each
         // octave fades by its own footprint, and what is faded is handed to
         // the roughness below, so a far creek is a soft sheen, not sparkle.
         float run = length(v_current);
@@ -211,44 +211,43 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
         float flowS = v_travel;
         float flowA = v_across;
         float flowSpan = max(max(fwidth(flowS), fwidth(flowA)), length(fwidth(vDetailPosition)));
-        float riverHeight = 0.0;
+        vec2 screenSpan = max(vec2(length(dFdx(vDetailPosition)), length(dFdy(vDetailPosition))), vec2(1e-9));
+        // Travel time stretches near an obstacle. Compensate that stretch
+        // before converting noise height to a world-space normal; otherwise
+        // slow water would acquire steeper, mirror-like triangular facets.
+        vec2 coordinateSlope = vec2(
+          length(vec2(dFdx(flowS), dFdy(flowS)) / screenSpan),
+          length(vec2(dFdx(flowA), dFdy(flowA)) / screenSpan));
         float creekLost = 0.0;
-        if (riverBody > 0.0) {
-          float fastW = smoothstep(0.04, 0.45, run);
-          float chop = clamp(rapid * 0.8 + wakeV * 0.9, 0.0, 1.0);
-          // Rates and evolution are the same everywhere: only amplitudes
-          // follow the local current, chop and wake, so nothing shears as
-          // time runs on.
-          float t = detailTime;
-          // The tilt each octave aims at (radians of surface slope), and
-          // from it the height: a lattice noise's mean slope is about 0.6 k.
-          vec4 k = vec4(2400.0, 6200.0, 15000.0, 32000.0);
-          vec4 fade = 1.0 - smoothstep(vec4(0.18), vec4(0.5), flowSpan * k);
-          vec4 tilt = vec4(0.07, 0.055, 0.04, 0.028) * (0.55 + 0.9 * chop) * fastW;
-          vec4 amp = tilt / (0.6 * k) * fade;
-          float fastHeight = 0.0;
-          if (fastW > 0.0) {
-            fastHeight += amp.x * creekOctave(flowS, flowA, k.x, 0.7, 1.0, t * 0.15, 1.3);
-            fastHeight += amp.y * creekOctave(flowS, flowA, k.y, 1.0, 1.0, t * 0.35, 5.1);
-            if (fade.z > 0.0) fastHeight += amp.z * creekOctave(flowS, flowA, k.z, 1.6, 1.08, t * 0.8, 8.9);
-            if (fade.w > 0.0) fastHeight += amp.w * creekOctave(flowS, flowA, k.w, 1.0, 1.15, t * 1.6, 13.7);
-          }
-          vec2 ks = vec2(3500.0, 9000.0);
-          vec2 stillFade = 1.0 - smoothstep(vec2(0.18), vec2(0.5), flowSpan * ks);
-          vec2 stillTilt = vec2(0.025, 0.018) * (1.0 - fastW);
-          vec2 stillAmp = stillTilt / (0.6 * ks) * stillFade;
-          float stillHeight = 0.0;
-          if (fastW < 1.0) {
-            stillHeight += stillAmp.x * creekOctave(flowS, flowA, ks.x, 1.0, 0.12, t * 0.1, 21.4);
-            if (stillFade.y > 0.0) stillHeight += stillAmp.y * creekOctave(flowS, flowA, ks.y, 1.0, 0.18, t * 0.22, 27.9);
-          }
-          // Calmer against the bank, where the water thins to nothing.
-          float bankCalm = mix(0.4, 1.0, smoothstep(0.0, 0.00008, v_depth));
-          riverHeight = (fastHeight + stillHeight) * riverBody * bankCalm;
-          vec4 lost = tilt * (1.0 - fade);
-          vec2 stillLost = stillTilt * (1.0 - stillFade);
-          creekLost = sqrt(max(dot(lost, lost) + dot(stillLost, stillLost), 0.0));
-        }
+        // Evaluate the height continuously before taking derivatives. Masks
+        // change amplitude, not which neighbouring pixels sample the field.
+        float fastW = smoothstep(0.04, 0.45, run);
+        float chop = clamp(rapid * 0.8 + wakeV * 0.9, 0.0, 1.0);
+        float t = detailTime;
+        vec3 k = vec3(2400.0, 6200.0, 15000.0);
+        vec3 fade = 1.0 - smoothstep(vec3(0.18), vec3(0.5), flowSpan * k);
+        vec3 tilt = vec3(0.018, 0.014, 0.009) * (0.55 + 0.9 * chop) * fastW;
+        vec3 stretch = max(vec3(1.0), max(vec3(coordinateSlope.x), coordinateSlope.y * vec3(0.7, 1.0, 1.6)));
+        vec3 amp = tilt / (0.6 * k * stretch) * fade;
+        vec3 creekNoise = vec3(
+          creekOctave(flowS, flowA, k.x, 0.7, 1.0, t * 0.15, 1.3),
+          creekOctave(flowS, flowA, k.y, 1.0, 1.0, t * 0.35, 5.1),
+          creekOctave(flowS, flowA, k.z, 1.6, 1.08, t * 0.8, 8.9));
+        float stillFade = 1.0 - smoothstep(0.18, 0.5, flowSpan * 3500.0);
+        float stillTilt = 0.008 * (1.0 - fastW);
+        float stillStretch = max(1.0, max(coordinateSlope.x, coordinateSlope.y));
+        float stillAmp = stillTilt / (0.6 * 3500.0 * stillStretch) * stillFade;
+        float slackNoise = creekOctave(flowS, flowA, 3500.0, 1.0, 0.12, t * 0.1, 21.4);
+        float bankCalm = mix(0.4, 1.0, smoothstep(0.0, 0.00008, v_depth));
+        // Differentiate raw noise before applying footprint/coordinate
+        // weights: differentiating weights that themselves use fwidth would
+        // introduce undefined higher-order screen derivatives.
+        vec2 riverSlope = vec2(dot(dFdx(creekNoise), amp), dot(dFdy(creekNoise), amp));
+        riverSlope += vec2(dFdx(slackNoise), dFdy(slackNoise)) * stillAmp;
+        riverSlope *= riverBody * bankCalm / screenSpan;
+        vec3 lost = tilt * (1.0 - fade);
+        float stillLost = stillTilt * (1.0 - stillFade);
+        creekLost = sqrt(max(dot(lost, lost) + stillLost * stillLost, 0.0));
         // Small sparse foam only where the water is actually torn: the
         // rapids, the solved wake behind obstacles and the fastest runs.
         // It rides the surface's downstream rate as clumps broken into
@@ -259,7 +258,7 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
         float bankContact = smoothstep(0.0, 0.00006, v_depth) * (1.0 - smoothstep(0.05, 0.75, v_dry));
         float foamEnergy = clamp(rapid * 0.9 + wakeV * 0.8 + smoothstep(0.5, 1.6, run) * 0.25, 0.0, 1.0) * stream;
         if (foamEnergy > 0.0) {
-          float cover = foamEnergy * foamEnergy * 0.3 + smoothstep(0.7, 1.0, rapid) * 0.5;
+          float cover = foamEnergy * foamEnergy * 0.12 + smoothstep(0.7, 1.0, rapid) * 0.18;
           float fleckFade = 1.0 - smoothstep(0.2, 0.55, flowSpan * 26000.0);
           float foamSeen = 1.0 - smoothstep(0.25, 0.6, flowSpan * 7000.0);
           float clump = 0.5;
@@ -286,7 +285,7 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
         diffuseColor.a = mix(diffuseColor.a, 0.9, max(smoothstep(0.0, 0.012, v_depth), v_inland * smoothstep(0.0, 0.0004, v_depth)));
         // A creek is thin and clear: the bed shows through the shallows,
         // and only a deeper pool or foam holds its own colour.
-        float creekAlpha = mix(0.16, 0.6, smoothstep(0.00002, 0.0006, v_depth));
+        float creekAlpha = mix(0.3, 0.68, smoothstep(0.00003, 0.0007, v_depth));
         diffuseColor.a = mix(diffuseColor.a, mix(creekAlpha, 0.92, white), riverBody);
         // Pack ice floats on the water, slabs split by dark leads, and does
         // not mirror the sky.
@@ -378,10 +377,8 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
           // derivative over the length the pixel step covers, which is what
           // detailBump's unit screen axes take. Held short of a vertical
           // face, where the lateral coordinate jumps between river segments.
-          vec2 creekSlope = vec2(
-            dFdx(riverHeight) / max(length(dFdx(vDetailPosition)), 1e-9),
-            dFdy(riverHeight) / max(length(dFdy(vDetailPosition)), 1e-9));
-          creekSlope *= min(1.0, 0.6 / max(length(creekSlope), 1e-6));
+          vec2 creekSlope = riverSlope;
+          creekSlope /= 1.0 + length(creekSlope) / 0.12;
           normal = detailBump(
             -vViewPosition,
             normal,
@@ -401,7 +398,7 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
           roughnessFactor = mix(roughnessFactor, 0.11 + 0.2 * sparkle, glassy * 0.85);
           // A creek is glassy where its ripples are drawn, and as rough as
           // the slopes it can no longer draw where they are filtered out.
-          float creekRough = clamp(0.06 + 1.6 * creekLost, 0.06, 0.4);
+          float creekRough = clamp(0.16 + 1.6 * creekLost, 0.16, 0.4);
           roughnessFactor = mix(roughnessFactor, creekRough + 0.4 * white, riverBody);
           // From afar a pixel spans many waves facing every way, so the sea
           // is rougher there: the sun's glint is a broad soft sheen, as it
@@ -449,14 +446,8 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
             float ripple = detailNoise(vDetailPosition * 2200.0 + vec3(detailTime * 0.5, 0.0, -detailTime * 0.4));
             reflectedLight.indirectDiffuse += vec3(0.35, 0.75, 0.8) * (0.6 + ripple * 0.8) * detailUnder;
           }
-          // A creek's alpha is low so its bed shows, but blending scales
-          // all it draws by that alpha. Its reflections (glints and mirrored
-          // sky) belong to the surface, not the body: carried at their own
-          // strength over the bed, bounded, and cleared at the dry bank.
-          float creekKeep = mix(1.0, 1.0 / max(diffuseColor.a, 0.4), riverBody * (1.0 - smoothstep(0.35, 0.97, v_dry)));
-          reflectedLight.directSpecular *= creekKeep;
-          reflectedLight.indirectSpecular *= creekKeep;
-          totalEmissiveRadiance *= creekKeep;
+          // Let ordinary alpha blending attenuate the surface consistently;
+          // boosting specular by inverse alpha made shallow facets flash.
         }`,
       )
     withValleyFog(shader, 'mistTop')

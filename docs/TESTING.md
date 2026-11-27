@@ -218,6 +218,17 @@ or LOD seam has been visually accepted.
 
 ### Obstacle-aware creek motion (2026-11-27)
 
+The next material review uses the same held creek camera:
+`?seed=83tzj46&shot=g,-3.1954,129.1,58,4,13,-11`. Watch multiple frames:
+shallow beds should remain readable, grazing water should reflect the sky,
+calm reaches should not emit continuous white strings, and small moving surface
+detail should break up across the channel while preserving obstacle steering.
+Also inspect an ocean and frozen surface because they share `water-detail.ts`.
+The full gate catches TypeScript, numeric shader guards and composition, but
+does not judge transparency, plausible motion or shader linking on a real GPU.
+Do not add source-string assertions for a material tuning pass. Native Console
+and appearance checks, with their limitations, belong in the control receipt.
+
 `channel-flow.test.ts` checks no-through-wall velocity, split flow, stagnation,
 side acceleration, downstream wake, sealed/slack water, depth-dependent speed,
 determinism and finite malformed inputs. `river-obstacles.test.ts` injects an
