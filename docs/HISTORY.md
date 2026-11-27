@@ -3188,3 +3188,21 @@ The footprint calibration is approximate; phone cost, other resolutions and
 sustained-flight stability have not been measured. Water panes and terrain
 holes remain open. Claude implemented the owned shader change, Grok reviewed
 the baseline and frozen patch, and Codex integrated and checked the renderer.
+
+## Rain that falls through the scene (2026-11-27)
+
+The old local shower was hard one-pixel lines whose fall formula moved upward
+and teleported at its wrap. Rain now uses a bounded scene-space lattice of
+3200 soft tapered ribbons, with varied widths, lengths, brightness and density
+ranks. Drops fall downward with a latitude-dependent wind slant, fade over
+their life and volume boundaries, and fade before the camera's near plane.
+Two interleaved volume sizes cross-fade without moving the lattice in view.
+Snow retains its flakes and seeds, with the same fall-sign correction.
+
+Codex integration corrected the ribbon winding and made clipping decisions
+constant across all four corners, preventing faint tails from stretching
+across the screen. Near-plane volume size no longer changes world fall speed
+or drop dimensions; near-lens streak length is bounded by an approximate
+32-pixel scale. Sampled cloud strength eases over elapsed time rather than
+switching the whole shower immediately. Native comparison and limits are in
+TESTING. No world-generation, terrain, assets, dependencies or controls changed.

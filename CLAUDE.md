@@ -223,6 +223,13 @@ decision, in the commit message.
   it sparkles from orbit. Textures sampled minified and moving need mipmaps.
 - **Points under ~2.6 px twinkle** as the planet turns; size up and dim by
   area.
+- **Rain falls down radial up** (`rain-motion.ts`), with lifecycle and
+  world-volume wrap fades. Keep its speed and drop size independent of the
+  near-plane volume. The numeric helper mirrors the GLSL and supplies its
+  constants; tests do not compile the shader. In `rain.ts`, ribbon winding
+  must face the camera, near fade uses view depth, and clipping must make
+  the same decision for all four corners or a faint tail can stretch across
+  the screen. Cloud-strength easing uses elapsed `DETAIL_TIME` seconds.
 - **The sky shader only fills the sky**; haze over ground is the fog.
 - **Tone mapping is AgX at exposure 1.15 with a mild grade.** Judge exposure
   at a low sun over sand or snow. No film grain: a fixed per-pixel hash

@@ -41,6 +41,16 @@ planet frames), `places.ts`, `starfield.ts`, `post.ts`, `eye-weather.ts`,
 `profiler.ts` — and a new per-frame feature goes in a module of its own
 with an `update(...)` that `tick` calls, as rain and the kelp do.
 
+For local rain, `surface-data.ts` bakes the world's cloud map; `winds.ts`
+carries it, and `eye-weather.ts` reads its cover over the camera.
+`scene.ts` passes that strength, eye and near plane to `Rain.update` in
+`rain.ts`. Strength eases over elapsed clock time. `rain-motion.ts` defines
+the deterministic scene-space drop lattice, life/edge/density fades, wind
+slant and cross-faded volume sizes, with numeric mirrors tested in Node.
+Its constants are inserted into the GPU shader; the shader draws 3200 soft
+ribbons in one mesh. Frozen worlds instead show the retained flake geometry.
+This is a bounded local weather effect, without a terrain-contact simulation.
+
 `main.ts` is long for the same reason: it is the one place that holds the
 seed, the dials, the system's home and the planet on screen, and most of
 its length is panels (atlas, map, system, postcard) whose handlers change

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   RAIN_DROPS,
+  approachRainStrength,
   densityFade,
   dropAt,
   dropLook,
@@ -34,6 +35,30 @@ function lifeAt(drop: number, want: number): number {
 }
 
 describe('rain drops', () => {
+  it('keep world fall speed when the near plane widens the volume', () => {
+    const velocities: number[] = []
+    for (const box of [BOX / Math.sqrt(2), BOX * Math.sqrt(2), BOX * 8]) {
+      const a = dropAt(17, 0.41, [0, 0, 0], [0, 1, 0], [0.1, 0, 0], box)
+      const b = dropAt(17, 0.4101, [0, 0, 0], [0, 1, 0], [0.1, 0, 0], box)
+      expect(b.life).toBeGreaterThan(a.life)
+      velocities.push((b.offset[1] - a.offset[1]) / 0.0001)
+    }
+    expect(velocities[0]).toBeLessThan(0)
+    for (const velocity of velocities) expect(velocity).toBeCloseTo(velocities[0] ?? 0, 10)
+  })
+
+  it('ease weather changes equally at different frame rates and settle in both directions', () => {
+    let fine = 0
+    for (let frame = 0; frame < 60; frame += 1) fine = approachRainStrength(fine, 1, 1 / 60)
+    expect(fine).toBeCloseTo(approachRainStrength(0, 1, 1), 12)
+    expect(fine).toBeGreaterThan(0.9)
+    expect(fine).toBeLessThan(1)
+    expect(approachRainStrength(1, 0, 1)).toBeCloseTo(1 - fine, 12)
+    expect(approachRainStrength(0.4, 1, 0)).toBeCloseTo(0.4)
+    expect(approachRainStrength(0.4, 1, -1)).toBeCloseTo(0.4)
+    expect(approachRainStrength(0.4, 1, NaN)).toBeCloseTo(0.4)
+  })
+
   it('fall down the local up through a life, never up', () => {
     for (const drop of [0, 1, 17, 999, RAIN_DROPS - 1]) {
       const start = lifeAt(drop, 0.2)

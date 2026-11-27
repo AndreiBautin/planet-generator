@@ -195,6 +195,26 @@ bad-looking or failing GPU shader. Existing generation/collision tests remain
 the regression gate. Angular banks, local water/terrain panes and holes remain
 separate from photo grain; this pass does not claim they are repaired.
 
+### Local rain (2026-11-27)
+
+`rain-motion.test.ts` checks downward motion within a visible life, scene-space
+anchoring as the eye moves, bounded wrapping and new anchors per life, life/edge
+and density fades, tangent wind, layer cross-fade continuity, stable world fall
+speed as the volume widens, and strength easing independent of frame rate.
+Constants are shared with the generated GLSL; formulas have a numeric mirror.
+These tests deliberately do not assert shader source strings or pixel snapshots:
+neither proves a working GPU material or convincing rain.
+
+Native Chrome showed soft, short slanted drops on temperate seed `83tzj46`,
+shot `g,25,20,60,4,13,-8`, in place of the baseline's long wire-like streaks.
+A short flight and the same view at altitude `30` exercised camera movement
+and the wider near-plane volume. Frozen `9tcwfzj`, shot
+`g,35,-30,60,4,13,-8`, retained visible flakes. These are desktop checks,
+not a measured temporal-popping score, sustained flight or phone benchmark.
+Rain has no ground-contact splash or accumulation, no depth-buffer soft
+intersection, and no new lighting model. Drops are scene-anchored rather
+than carried with planet rotation; snow retains its camera-local volume.
+
 ### Inland shore containment (2026-11-27)
 
 `patches/patch-data.test.ts` samples an actual downhill dry bank beside

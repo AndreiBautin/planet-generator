@@ -31,12 +31,12 @@ const BOX = 0.012
 const NEAR_WIDEN = 8
 /** A life falls this share of the box. */
 const FALL = 0.9
-/** Lives per second: a drop's pace is drawn between these. */
+/** Lives per second in the base box; larger boxes keep the same world fall speed. */
 const PACE_MIN = 0.7
 const PACE_SPAN = 0.45
 /** Sideways drift per unit of fall at the strongest wind: a gentle slant, not a gale. */
 const SLANT = 0.22
-/** A streak's length and half width, in boxes, before each drop's own variation. */
+/** A streak's length and half width, in base boxes, before each drop's own variation. */
 const RAIN_LENGTH = 0.03
 const RAIN_HALF_WIDTH = 0.0006
 /** A life fades in over its first share up to here, and out from here to its end. */
@@ -88,7 +88,7 @@ type Vec3 = readonly [number, number, number]
 
 /** A drop's own numbers, which do not change from life to life. */
 export interface DropLook {
-  /** Its streak's length and half width, in boxes. */
+  /** Its streak's length and half width, in base boxes. */
   readonly length: number
   readonly halfWidth: number
   /** How bright it is drawn, 0.45 to 1. */
@@ -130,7 +130,7 @@ export function dropAt(
   box: number,
 ): DropPlace {
   const pace = PACE_MIN + rainRandom(drop, SLOT.pace) * PACE_SPAN
-  const run = rainRandom(drop, SLOT.phase) + time * pace
+  const run = rainRandom(drop, SLOT.phase) + (time * pace * BOX) / box
   const lifeNumber = Math.floor(run)
   const life = run - lifeNumber
   const base = (Math.imul(Math.max(lifeNumber, 0) >>> 0, 3) + LIFE_SLOT) >>> 0
@@ -156,6 +156,14 @@ export function edgeFade(distance: number, box: number): number {
 /** How much of a drop of `rank` is drawn at `strength`: the shower thickens drop by drop. */
 export function densityFade(rank: number, strength: number): number {
   return smoothstep(rank, rank + 0.15, strength * 1.15)
+}
+
+/** Ease a sampled cloud-strength change by elapsed seconds, independent of frame rate. */
+export function approachRainStrength(current: number, target: number, seconds: number): number {
+  const start = Number.isFinite(current) ? Math.min(1, Math.max(0, current)) : 0
+  const end = Number.isFinite(target) ? Math.min(1, Math.max(0, target)) : 0
+  const elapsed = Number.isFinite(seconds) ? Math.max(0, seconds) : 0
+  return end + (start - end) * Math.exp(-elapsed / 0.35)
 }
 
 /**
@@ -191,7 +199,7 @@ export function rainLayers(near: number, out: RainLayers): RainLayers {
   const wanted = Math.max(1, (near * NEAR_WIDEN) / BOX)
   // Half a step up, so at the ground the two layers share the weight.
   const s = Math.log2(wanted) + 0.5
-  for (const i of [0, 1] as const) {
+  for (let i = 0; i < 2; i += 1) {
     const level = 2 * Math.round((s - i) / 2) + i
     out.weight[i] = Math.max(0, 1 - Math.abs(s - level))
     out.box[i] = BOX * 2 ** (level - 0.5)
@@ -211,6 +219,7 @@ export function emptyLayers(): RainLayers {
  * brightness, rank).
  */
 export const RAIN_MOTION_GLSL = /* glsl */ `
+  const float rainBaseBox = ${glsl(BOX)};
   uint rainHash(uint a, uint b) {
     uint h = (a * 0x27d4eb2du) ^ ((b + 0x9e3779b9u) * 0x85ebca6bu);
     h ^= h >> 15u;
@@ -232,7 +241,7 @@ export const RAIN_MOTION_GLSL = /* glsl */ `
   }
   vec3 rainDropAt(uint drop, float time, vec3 eye, vec3 up, vec3 drift, float box, out float life) {
     float pace = ${glsl(PACE_MIN)} + rainRandom(drop, ${uint(SLOT.pace)}) * ${glsl(PACE_SPAN)};
-    float run = rainRandom(drop, ${uint(SLOT.phase)}) + time * pace;
+    float run = rainRandom(drop, ${uint(SLOT.phase)}) + time * pace * rainBaseBox / box;
     float lifeNumber = floor(run);
     life = run - lifeNumber;
     uint base = uint(max(lifeNumber, 0.0)) * 3u + ${uint(LIFE_SLOT)};

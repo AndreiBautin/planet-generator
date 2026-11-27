@@ -1,7 +1,14 @@
 import * as THREE from 'three'
 
 import { DETAIL_TIME } from './detail'
-import { RAIN_DROPS, RAIN_MOTION_GLSL, emptyLayers, rainDrift, rainLayers } from './rain-motion'
+import {
+  RAIN_DROPS,
+  RAIN_MOTION_GLSL,
+  approachRainStrength,
+  emptyLayers,
+  rainDrift,
+  rainLayers,
+} from './rain-motion'
 
 /**
  * Rain: a shower of soft streaks around the eye, drawn only where the cloud
@@ -46,6 +53,7 @@ export class Rain {
   private readonly upward: [number, number, number] = [0, 1, 0]
   private readonly slant: [number, number, number] = [0, 0, 0]
   private readonly drawing = new THREE.Vector2()
+  private lastUpdate: number | undefined
   private readonly quaternion = new THREE.Quaternion()
   private static readonly Y = new THREE.Vector3(0, 1, 0)
 
@@ -108,33 +116,38 @@ export class Rain {
           vec3 head = rainDropAt(drop, rainTime, rainEye, rainUp, rainDrift, box, life);
           // The drift is tangent to a unit up, so this is never shorter than one.
           vec3 falling = normalize(rainDrift - rainUp);
-          vec3 tail = head - falling * look.x * box;
           vec3 headView = (modelViewMatrix * vec4(head, 1.0)).xyz;
+          // The volume can widen past the near plane, but a drop does not
+          // grow with it. Bound the motion blur near the lens as well.
+          float headPixel = 2.0 * max(-headView.z, rainNear) / max(projectionMatrix[1][1] * rainPixels, 1.0);
+          float streakLength = min(look.x * rainBaseBox, headPixel * 32.0);
+          vec3 tail = head - falling * streakLength;
           vec3 tailView = (modelViewMatrix * vec4(tail, 1.0)).xyz;
           vec3 axis = tailView - headView;
           vec3 at = mix(headView, tailView, position.y);
           // Across the streak as the camera sees it; any way across when it
           // falls straight at the lens.
-          vec3 side = cross(axis, at);
+          vec3 side = cross(at, axis);
           float sideLength = length(side);
           side = sideLength > 1e-4 * length(axis) * length(at) ? side / sideLength : vec3(1.0, 0.0, 0.0);
           // Never thinner than most of a pixel, dimmed by what it was widened.
-          float away = length(at);
+          float away = max(-at.z, rainNear);
           float pixel = 2.0 * away / max(projectionMatrix[1][1] * rainPixels, 1.0);
-          float halfWidth = look.y * box * mix(1.0, 0.45, position.y);
+          float halfWidth = look.y * rainBaseBox * mix(1.0, 0.45, position.y);
           float shown = max(halfWidth, pixel * 0.7);
           vec3 view = at + side * position.x * shown;
-          float lens = smoothstep(rainNear * 1.5, rainNear * 1.5 + box * 0.08, length(headView));
-          vAlpha = look.z * weight * (halfWidth / shown)
+          float lens = smoothstep(rainNear * 1.5, rainNear * 1.5 + box * 0.08, min(-headView.z, -tailView.z));
+          float dropAlpha = look.z * weight
             * rainLifeFade(life)
             * rainEdgeFade(length(head), box)
             * rainDensityFade(look.w, rainStrength)
             * lens
             * mix(0.6, 1.0, rainStrength);
+          vAlpha = dropAlpha * (halfWidth / shown);
           vAcross = position.x;
           vAlong = position.y;
           // A drop not seen is put outside the view, so it costs no pixels.
-          gl_Position = vAlpha < 0.001 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * vec4(view, 1.0);
+          gl_Position = dropAlpha < 0.001 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * vec4(view, 1.0);
         }
       `,
       fragmentShader: /* glsl */ `
@@ -234,6 +247,8 @@ export class Rain {
 
   /** Whether what falls is snow rather than rain. */
   snows(snow: boolean): void {
+    this.strength.value = 0
+    this.lastUpdate = DETAIL_TIME.value
     this.streaks.visible = !snow
     this.flakes.visible = snow
   }
@@ -247,8 +262,14 @@ export class Rain {
    * and once clipped the whole box away.
    */
   update(eye: THREE.Vector3, strength: number, near = 0): void {
-    this.strength.value = strength
-    this.object.visible = strength > 0.01
+    const now = DETAIL_TIME.value
+    this.strength.value = approachRainStrength(
+      this.strength.value,
+      strength,
+      this.lastUpdate === undefined ? 0 : now - this.lastUpdate,
+    )
+    this.lastUpdate = now
+    this.object.visible = this.strength.value > 0.001
     if (!this.object.visible) return
     this.object.position.copy(eye)
     this.eye.value.copy(eye)
