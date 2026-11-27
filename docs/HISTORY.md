@@ -1,5 +1,24 @@
 # History
 
+## 2026-11-26 — Near trees are boughs, not a lathe
+
+The near model in `forest.ts` is no longer a surface of revolution. A tapered
+trunk (root flare, eight sides) carries three tiers of four fat sprays: a
+narrow woody shoulder, a wide foliage waist and a smaller tip, with the next
+tier turned so sky stays between the masses. The broadleaf is the same
+triangles lifted into a crown. Both stay at or under the old silhouette
+(height 1.05, radius about 0.43) and at most 360 triangles. The far model is
+still the five-sided lathe of the old outlines, 60 triangles, on the same
+instance buffer. Each patch wraps the shared arrays in its own attributes, so
+disposing one wood does not free another's buffers. Crown darkening follows
+the kind's own height. Trunk quads wind outward.
+
+These tests check budgets, bounds, bark against leaf, taper, gaps, trunk
+winding and attribute ownership. They do not prove the trees look right.
+That still needs a native look.
+
+Houses were left as they were.
+
 ## 2026-11-26 — Portfolio return
 
 The HUD's Portfolio link returns in the same tab to the TERRA project scene
