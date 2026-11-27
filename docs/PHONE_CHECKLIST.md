@@ -52,15 +52,16 @@ Base: <https://andreibautin.github.io/planet-generator/>
 The current source is a natural-world showcase. Use a build containing this
 composition; the public site is updated only through a separate deployment.
 Former settlement viewpoints should show natural cover, without buildings,
-roads, field grids, balloons or ships.
+roads, field grids, balloons or ships, and nothing roams: no herds, birds or
+fish anywhere.
 
 | What               | Link                                                                                                                     | Look for                                                                                                                           |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
 | Sun rays at sunset | [open](https://andreibautin.github.io/planet-generator/?seed=83tzj46&shot=g,-0.252,98.663,270,6.0,17.70,8)               | Soft rays from the sun. On a modest phone these are the cheap fan; are they there, and do they look like light rather than a flag? |
-| A herd grazing     | [open](https://andreibautin.github.io/planet-generator/?seed=83tzj46&shot=g%2C-0.195%2C98.358%2C101%2C4.0%2C10.00%2C-30) | Tawny animals on the hillside, heads dipping.                                                                                      |
+| Open hillside      | [open](https://andreibautin.github.io/planet-generator/?seed=83tzj46&shot=g%2C-0.195%2C98.358%2C101%2C4.0%2C10.00%2C-30) | Grass and rock on the hillside, and no animals on it.                                                                              |
 | Natural forest     | [open](https://andreibautin.github.io/planet-generator/?seed=83tzj46&shot=g,-9.55,8.738,272,4.0,13.0,8)                  | Trees and grass through a former settlement site, without houses or farm fields.                                                   |
 | Sea fog at dawn    | [open](https://andreibautin.github.io/planet-generator/?seed=83tzj46&shot=g%2C15.721%2C-138.683%2C0%2C6.0%2C6.50%2C-10)  | A white bank over the water by the shore.                                                                                          |
-| Reefs from below   | [open](https://andreibautin.github.io/planet-generator/?seed=83tzj46&shot=g%2C-0.462%2C-77.720%2C180%2C6.0%2C11.00%2C0)  | Touch to fly, then press Dive: coral on the sea bed, fish, light shafts.                                                           |
+| Reefs from below   | [open](https://andreibautin.github.io/planet-generator/?seed=83tzj46&shot=g%2C-0.462%2C-77.720%2C180%2C6.0%2C11.00%2C0)  | Touch to fly, then press Dive: coral on the sea bed, light shafts, no fish.                                                        |
 | Kelp               | [open](https://andreibautin.github.io/planet-generator/?seed=83tzj46&shot=g%2C-29.134%2C45.499%2C244%2C6.0%2C11.00%2C0)  | Touch to fly, then Dive: tall olive stalks swaying.                                                                                |
 | Snow               | [open](https://andreibautin.github.io/planet-generator/?seed=9tcwfzj)                                                    | Press Fly and keep flying until it snows (about ten seconds in, under cloud).                                                      |
 | Rainbow            | [open](https://andreibautin.github.io/planet-generator/?seed=83tzj46&shot=g,-0.462,-77.720,90,8.0,17.30,10)              | Rare: a late-afternoon glide with the sun behind you and showers ahead. Note it if you ever see one.                               |

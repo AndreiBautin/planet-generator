@@ -1,6 +1,9 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
+import { flockIn } from '@/generation/birds'
+import { schoolIn } from '@/generation/fish'
+import { herdIn } from '@/generation/herds'
 import { createPlanet, DEFAULT_DIALS } from '@/generation/planet'
 import { parseSeed } from '@/generation/seed'
 import { settlementsOf, townCoverOf } from '@/generation/settlements'
@@ -9,6 +12,8 @@ import { bakeMap } from '@/generation/world-map'
 import { Deserts } from './deserts'
 import { patchAt } from './patches/cube'
 import { samplePatch } from './patches/patch-data'
+import { SCENERY } from './scenery'
+import { composeWildlife } from './wildlife'
 import { answer } from './work'
 
 const seed = parseSeed('83tzj46')
@@ -59,5 +64,39 @@ describe('the natural world, with nothing built', () => {
     const instanced = deserts.group.children.filter((c) => c instanceof THREE.InstancedMesh)
     // The pools and the palms; no camels.
     expect(instanced).toHaveLength(2)
+  })
+})
+
+describe('the natural world, with nothing roaming', () => {
+  it('is composed with no wildlife, as it is with nothing built', () => {
+    expect(SCENERY).toEqual({ built: false, wildlife: false })
+  })
+
+  it('makes no herd, flock or school, and puts nothing in the scene to warm', () => {
+    const scene = new THREE.Scene()
+    const wildlife = composeWildlife(SCENERY, scene)
+    expect(wildlife.birds).toBeUndefined()
+    expect(wildlife.herds).toBeUndefined()
+    expect(wildlife.fish).toBeUndefined()
+    // warmPrograms (warm.ts) compiles what is in the scene: here, nothing.
+    expect(scene.children).toHaveLength(0)
+  })
+
+  it('would make all three, and add them, were wildlife composed', () => {
+    const scene = new THREE.Scene()
+    const wildlife = composeWildlife({ ...SCENERY, wildlife: true }, scene)
+    expect(scene.children).toEqual([
+      wildlife.birds?.object,
+      wildlife.herds?.object,
+      wildlife.fish?.object,
+    ])
+    expect(scene.children).toHaveLength(3)
+  })
+
+  it('still places the animals in generation: the planet is the same planet', () => {
+    const cells = Array.from({ length: 400 }, (_, k) => k * 241)
+    expect(cells.some((c) => herdIn(planet, c) !== undefined)).toBe(true)
+    expect(cells.some((c) => flockIn(planet, c) !== undefined)).toBe(true)
+    expect(cells.some((c) => schoolIn(planet, c) !== undefined)).toBe(true)
   })
 })

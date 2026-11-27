@@ -134,7 +134,11 @@ decision, in the commit message.
   no towns, roads, bridges, carts, harbours, ships, lighthouses, ruins,
   aircraft, caravans, city lights, settlement glow, fields, clearings or map
   towns. The generation still places them; the renderer does not compose
-  them, and does not ask a worker for them. With `built` on:
+  them, and does not ask a worker for them.
+- **Nothing roams** (`SCENERY.wildlife` false): `composeWildlife`
+  (`render/wildlife.ts`) makes no birds, herds or fish, so none is added,
+  updated or warmed. Their generation and pins stay. Kelp, reefs, marine
+  snow and weather are not wildlife and stay. With `built` on:
 - **The towns are made from the lights** (settlements.ts): a house where a
   window is lit, a road where the faint lights run, the canopy cleared under
   both (`townCoverOf`); `TOWN_LIGHT` is shared so they cannot disagree.

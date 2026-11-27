@@ -85,7 +85,12 @@ settlement sites to require no fields and restored natural cover, and constructs
 the desert renderer to keep pools and palms without caravan meshes. These checks
 preserve the generator's existing seeded output while changing what the showcase
 composes. The scene also gates the built-feature worker request and aircraft
-construction at that same internal policy.
+construction at that same internal policy. The wildlife tests call the same
+`composeWildlife` adapter `scene.ts` uses: with `SCENERY` it returns no birds,
+herds or fish and leaves the scene empty (so `warmPrograms` has none to
+compile); with `wildlife` on it makes and adds all three, so the off case is
+not vacuous; and generation still places herds, flocks and schools. Nothing
+here renders a frame: that no animal is seen is not checked on screen.
 
 Tree geometry checks cover bounds, triangle budgets, matching morph attributes,
 material tags, outward trunk faces and per-patch GPU attribute ownership. They

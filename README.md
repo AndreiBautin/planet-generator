@@ -15,11 +15,11 @@ TERRA focuses on the natural world. From orbit: wind-driven clouds, the
 terminator, moons with phases and eclipses, rings that shadow the ground,
 auroras and a sun with a disc and glare. On the ground: seasonal conifers and
 broadleaves, rivers and waterfalls, pack ice, lava crust over glowing seams,
-oases and palms, herds and flocks. Fly through rain, snow, lightning, rainbows,
-dawn mist and moonlight, or dive below the waves to reefs, kelp and fish.
+oases and palms, and rock along the coasts. Fly through rain, snow, lightning,
+rainbows, dawn mist and moonlight, or dive below the waves to reefs and kelp.
 
 The showcase draws no settlements, farm fields, vehicles or artificial night
-lights. Their older procedural modules remain in the source; the renderer's
+lights, and no roaming animals (herds, birds or fish). Their older procedural modules remain in the source; the renderer's
 composition in `src/render/scenery.ts` leaves them out.
 
 ## On a phone

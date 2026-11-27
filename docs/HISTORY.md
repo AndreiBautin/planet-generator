@@ -2836,3 +2836,23 @@ the same planet).
   patch and desert, and every one of its tests fails with `built: true`.
 - Not seen on screen: the nature-only planet has not been looked at in
   a browser in this pass.
+
+## Nothing roaming (2026-11-27)
+
+Asked to take the animals out too, so the showcase is the generated world
+itself. Until now the birds (land flocks and gulls), the herds and the fish
+schools were made unconditionally in `scene.ts`, added to the scene, warmed
+with it and updated every frame; only the camels had gone, with the built
+world.
+
+- `SCENERY` gains `wildlife: false` — the same fixed composition, no
+  control. `composeWildlife` (`render/wildlife.ts`) is the one place the
+  three are made; with wildlife off it makes nothing, so there are no
+  instance buffers, no programs for `warmPrograms` and nothing in `tick`.
+- Kept: woods, palms, coastal rock, kelp, reefs, marine snow, rain, snow,
+  lightning and the rest of the weather. `birds.ts`, `herds.ts`, `fish.ts`
+  in `generation/` and `render/` stay, with their forks and pinned values.
+- README and the phone checklist no longer promise herds, flocks or fish;
+  the herd viewpoint now asks for an empty hillside.
+- `scenery.test.ts` goes through the real adapter both ways. Not seen on
+  screen in this pass.

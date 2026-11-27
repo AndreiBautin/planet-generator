@@ -39,7 +39,7 @@ nearly every part of a frame reads the same camera, sun and shown planet.
 What does not need that state lives beside it — `frames.ts` (room and
 planet frames), `places.ts`, `starfield.ts`, `post.ts`, `eye-weather.ts`,
 `profiler.ts` — and a new per-frame feature goes in a module of its own
-with an `update(...)` that `tick` calls, as birds, herds and rain do.
+with an `update(...)` that `tick` calls, as rain and the kelp do.
 
 `main.ts` is long for the same reason: it is the one place that holds the
 seed, the dials, the system's home and the planet on screen, and most of
@@ -107,7 +107,9 @@ and pressing Fly:
    first** (`precompile`, so its first frame does not stall), then swaps it
    in (`arrive`), releases the old one's GPU memory and starts the birth
    animation (`render/birth.ts`). `render/scenery.ts` selects a natural-world
-   composition: no `lights` worker job, built scenery or aircraft are created.
+   composition: no `lights` worker job, built scenery or aircraft are created,
+   and `render/wildlife.ts` makes no birds, herds or fish (`SCENERY.wildlife`
+   false), so none is in the scene to update or warm.
    `patches/patch-data.ts` leaves settlement clearings and fields out, and the
    map job in `render/work.ts` requests `bakeMap` without town markers or
    settlement placement. A warm-up (`render/warm.ts`) compiles the natural

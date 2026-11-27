@@ -35,13 +35,10 @@ import { warmPrograms } from './warm'
 import { Embers, plumes, PLUME_SUN } from './volcanic'
 import { Eruptions } from './eruptions'
 import { spray } from './waterfalls'
-import { Birds } from './birds'
 import { Meteors } from './meteors'
-import { Fish } from './fish'
 import { Aircraft } from './aircraft'
 import { Deserts } from './deserts'
 import { CoastRocks } from './rocks'
-import { Herds } from './herds'
 import { Kelp } from './kelp'
 import { SeaLight } from './sea-light'
 import { daylightAt } from './daylight'
@@ -69,6 +66,7 @@ import { DETAIL_CLOUD_MOONS, DETAIL_MOONS, moonShadow, type MoonDisc } from './e
 import { cityLights } from './city-lights'
 import { CITY_GLOW_WIDTH } from './work'
 import { Lightning, rainShafts, SHAFT_LIGHT } from './weather'
+import { composeWildlife } from './wildlife'
 import {
   DETAIL_AURORA,
   DETAIL_UNDER,
@@ -368,10 +366,9 @@ export function startScene(
   scene.add(rain.object)
   const embers = new Embers()
   scene.add(embers.object)
-  const birds = new Birds()
-  scene.add(birds.object)
-  const herds = new Herds()
-  scene.add(herds.object)
+  // Herds, flocks and schools roam only where the composition draws
+  // wildlife (scenery.ts): otherwise none is made, added, updated or warmed.
+  const { birds, herds, fish } = composeWildlife(SCENERY, scene)
   const rocks = new CoastRocks()
   scene.add(rocks.group)
   const deserts = new Deserts()
@@ -386,8 +383,6 @@ export function startScene(
   const awayFromSun = new THREE.Vector3()
   const marineSnow = new MarineSnow()
   scene.add(marineSnow.object)
-  const fish = new Fish()
-  scene.add(fish.object)
   const kelp = new Kelp()
   scene.add(kelp.object)
   const seaLight = new SeaLight()
@@ -531,12 +526,12 @@ export function startScene(
       }
     }
     scene.add(next.terrain.group)
-    birds.setWorld(next.world)
-    herds.setWorld(next.world)
+    birds?.setWorld(next.world)
+    herds?.setWorld(next.world)
     rocks.setWorld(next.world)
     deserts.setWorld(next.world)
     aircraft?.setWorld(next.world)
-    fish.setWorld(next.world)
+    fish?.setWorld(next.world)
     // The woods' colours through the year (leaves.ts).
     DETAIL_SEASON.value.set(next.world.dials.season, seasonStrength(next.world.tilt))
     kelp.setWorld(next.world)
@@ -1215,7 +1210,7 @@ export function startScene(
 
   /** What lives and flies near the eye, each from the eye in the planet's frame. */
   const lifeNear = (planet: Shown, stage: Birth, eye: Vec3, turn: number): void => {
-    fish.update(
+    fish?.update(
       eye,
       planet.terrain.group.matrixWorld,
       stage.scale,
@@ -1231,7 +1226,7 @@ export function startScene(
       fog.color,
       fog.density,
     )
-    birds.update(eye, planet.terrain.group.matrixWorld, stage.scale)
+    birds?.update(eye, planet.terrain.group.matrixWorld, stage.scale)
     deserts.update(
       eye,
       planet.terrain.group.matrixWorld,
@@ -1245,7 +1240,7 @@ export function startScene(
       DETAIL_TIME.value,
     )
     rocks.update(eye, planet.terrain.group.matrixWorld)
-    herds.update(eye, planet.terrain.group.matrixWorld, DETAIL_TIME.value)
+    herds?.update(eye, planet.terrain.group.matrixWorld, DETAIL_TIME.value)
   }
 
   /** Embers, lightning and its bolt, and the soundscape. */
@@ -1388,9 +1383,9 @@ export function startScene(
     if (!air) {
       sisters.object.visible = false
       comet.group.visible = false
-      birds.object.visible = false
+      if (birds !== undefined) birds.object.visible = false
       if (aircraft !== undefined) aircraft.group.visible = false
-      herds.object.visible = false
+      if (herds !== undefined) herds.object.visible = false
       rainbow.object.visible = false
       meteors.object.visible = false
       rain.object.visible = false
