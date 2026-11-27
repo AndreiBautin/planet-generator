@@ -592,7 +592,7 @@ export class Terrain {
 
     if (patch.sea !== undefined) {
       // The sheet itself is made in the worker (water-sheet.ts).
-      const { positions, normals, depth, coarseDepth, inland, travel } = patch.sea
+      const { positions, normals, depth, coarseDepth, inland, travel, wake } = patch.sea
       const count = positions.length / 3
       const water = new THREE.BufferGeometry()
       water.setAttribute('position', new THREE.BufferAttribute(positions, 3))
@@ -602,7 +602,16 @@ export class Terrain {
       water.setAttribute('inland', new THREE.BufferAttribute(inland, 1))
       water.setAttribute('ice', new THREE.BufferAttribute(patch.ice, 2))
       water.setAttribute('mistTop', new THREE.BufferAttribute(patch.mist, 1))
-      water.setAttribute('rapids', new THREE.BufferAttribute(patch.rapids, 1))
+      // Water is already at the driver's attribute limit. Pack wake into
+      // the existing rapids slot rather than adding another attribute.
+      const foam = new Float32Array(count * 4)
+      for (let v = 0; v < count; v += 1) {
+        foam[v * 4] = patch.rapids[v] ?? 0
+        foam[v * 4 + 1] = wake[v * 3] ?? 0
+        foam[v * 4 + 2] = wake[v * 3 + 1] ?? 0
+        foam[v * 4 + 3] = wake[v * 3 + 2] ?? 0
+      }
+      water.setAttribute('rapids', new THREE.BufferAttribute(foam, 4))
       water.setAttribute('dry', new THREE.BufferAttribute(patch.dry, 1))
       water.setAttribute('current', new THREE.BufferAttribute(patch.current, 3))
       water.setAttribute('travel', new THREE.BufferAttribute(travel, 4))

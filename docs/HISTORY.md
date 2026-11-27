@@ -3032,3 +3032,53 @@ which is the direction tested by the helper. Meanders are still sampled from
 the nearby straight receiver segment, not a continuous fluid solver. Cross-
 channel frames can change at junctions or switches between unrelated rivers.
 Existing angular banks and local water/terrain panes remain unresolved.
+
+## Creek flow around exposed ground (2026-11-27)
+
+The moving material still crossed rock islands. A straight drainage-line
+coordinate cannot react to the ground. `patches/channel-flow.ts`, implemented
+by Claude and extended during integration, now solves a bounded steady local
+flow. Dry nodes are walls: no velocity component may point into a dry neighbour.
+Wet-boundary outlet distance drives 100 potential-relaxation sweeps, weighted
+by water depth; downstream velocity and upwind travel time then distinguish a
+fast shallow riffle, slower pool and slack pocket. Lateral material coordinates
+are carried from upstream, and a lee-side wake signal fades downstream.
+
+`patches/river-obstacles.ts` samples the very same carved floor/water calculation
+as the terrain (`wetHeightAt` in patch-data.ts), on fixed level-7 world tiles:
+64 segments with six halo nodes on each side, 77 squared samples. It caches at
+most 24 tiles per planet/worker, and is used only from terrain level 6 onwards;
+orbit patches cannot resolve the obstacles and must not solve fine tiles all
+over the world. There is no drainage or solver work on the page. Exact dry query
+points return zero current, interpolation reads only wet nodes, and the result
+is projected tangent to the planet. Transport-coordinate corrections ease to
+the raw coordinate at each world-tile boundary to remove an accumulated time
+offset; physical current still honours the walls.
+
+The shader clips non-positive inland depth and takes wake-driven foam/curl from
+the solver. Still river pockets retain their river body colour instead of
+switching to the sea's blue when their velocity falls. The surface and terrain
+positions, seeds and collision rules are unchanged except for the existing
+bounded material ripple. A first native compile exceeded the GPU attribute
+limit and hid the water. Wake was then packed into the existing `rapids` vec4
+(x rapids, y fine wake, z parent wake, w channel coverage), rather than adding an attribute. Buffer
+transfer, skirt copies, parent values and quarter-mesh packing are tested.
+Counting only BufferGeometry attributes missed the driver's extra shader inputs;
+the actual browser compile is required.
+
+Tests cover island splitting, zero wall-normal velocity, front stagnation and
+faster sides, downstream wakes, a dead-end bay, a sealed pool, depth-dependent
+riffles/pools, finite malformed input, repeatability and unchanged inputs. The
+world adapter checks actual sampled-rock blocking, tangent velocities, bounded
+cached sampling, query-order independence and phase continuity at a tile inlet.
+Grok reviewed residual seam/convergence/cost risks; it did not perform native
+acceptance. External receipts hold the final native checks and cost probe.
+
+This is a steady depth-weighted potential approximation, not time-dependent
+shallow-water or Navier-Stokes simulation. The wake signal is not a solved vortex;
+there is no changing volume, backwater level or splash spray. Narrow passages
+below the fixed sampling grid, tile/LOD/face boundaries and disagreement between
+analytic terrain and a coarse rendered triangle remain limits. Coarse stand-ins
+can temporarily use the original drainage flow while fine patches arrive.
+Existing angular banks, local water/terrain panes and cliff speckling remain
+separate defects. No game work, new assets/dependencies or publication.

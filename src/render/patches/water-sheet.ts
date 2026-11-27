@@ -22,6 +22,8 @@ export interface WaterSheet {
   readonly inland: Float32Array
   /** River distance and signed cross-channel position: fine/parent pairs. */
   readonly travel: Float32Array
+  /** Obstacle wake strength fine/parent, then raw channel coverage. */
+  readonly wake: Float32Array
 }
 
 export function waterSheetOf(patch: {
@@ -30,6 +32,7 @@ export function waterSheetOf(patch: {
   readonly water: Float32Array
   readonly dry: Float32Array
   readonly travel?: Float32Array
+  readonly wake?: Float32Array
 }): WaterSheet {
   const count = patch.positions.length / 3
   const positions = new Float32Array(count * 3)
@@ -160,5 +163,6 @@ export function waterSheetOf(patch: {
     coarseDepth,
     inland,
     travel: patch.travel ?? new Float32Array(count * 4),
+    wake: patch.wake ?? new Float32Array(count * 3),
   }
 }

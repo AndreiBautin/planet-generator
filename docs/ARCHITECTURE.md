@@ -107,6 +107,10 @@ and pressing Fly:
    coordinates from `patches/river-travel.ts` travel through the worker's sheet
    and `work.ts` transfer list to a water-only attribute in `terrain.ts`;
    `water-detail.ts` uses them for downstream foam and a bounded surface ripple.
+   Fine river samples pass through `river-obstacles.ts`'s fixed world-tile cache
+   and `channel-flow.ts`'s bounded steady solve, using the same carved floor and
+   water levels. Wake strength travels in the worker sheet and is packed with
+   rapids in `terrain.ts`; no new GPU attribute or page-thread solver is needed.
 6. When the whole faces and the clouds are in, the scene builds the sky,
    air and heavens round the new world and **compiles its shader programs
    first** (`precompile`, so its first frame does not stall), then swaps it

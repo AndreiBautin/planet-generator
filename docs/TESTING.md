@@ -215,3 +215,20 @@ not whether motion looks like fluid. Native motion, shader compilation and
 visual limits are recorded separately in the external acceptance receipt.
 There is no full fluid simulation, and no claim that every meander, confluence
 or LOD seam has been visually accepted.
+
+### Obstacle-aware creek motion (2026-11-27)
+
+`channel-flow.test.ts` checks no-through-wall velocity, split flow, stagnation,
+side acceleration, downstream wake, sealed/slack water, depth-dependent speed,
+determinism and finite malformed inputs. `river-obstacles.test.ts` injects an
+actual dry cylinder in the same floor/water sampler used for a world tile,
+checks that motion bends round it and is zero inside, checks the cached sample
+budget/query order and checks phase continuity across a tile inlet. Source
+geometry is unchanged; mountain/patch tests retain its pins. `work.test.ts`
+checks wake buffer transfer/skirt values and `terrain.test.ts` caps geometry
+attributes and checks packed foam data. These numerical checks do not prove
+GPU attribute linking: native WebGL failed with an extra wake attribute, which
+was packed into the existing slot before final browser review. Exact temporal
+realism, all sub-grid gaps, every world-tile/LOD seam and phone performance are
+deliberately not claimed by these tests. The external acceptance receipt records
+which native view and Console were actually checked.

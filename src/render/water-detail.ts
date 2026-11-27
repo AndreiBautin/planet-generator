@@ -26,12 +26,12 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
     shader.uniforms.terrainMorphLod = TERRAIN_MORPH
     shader.vertexShader = (
       MORPH_DECLARE +
-      'attribute vec4 travel;\nvarying float v_travel;\nvarying float v_across;\nattribute float coarseDepth;\nattribute float dry;\nvarying float v_dry;\nattribute vec2 ice;\nattribute float inland;\nattribute float rapids;\nattribute vec3 current;\nvarying float v_ice;\nvarying float v_inland;\nvarying float v_rapids;\nvarying vec3 v_current;\nvarying vec3 v_up;\n' +
+      'varying vec2 v_river;\nattribute vec4 travel;\nvarying float v_travel;\nvarying float v_across;\nattribute float coarseDepth;\nattribute float dry;\nvarying float v_dry;\nattribute vec2 ice;\nattribute float inland;\nattribute vec4 rapids;\nattribute vec3 current;\nvarying float v_ice;\nvarying float v_inland;\nvarying float v_rapids;\nvarying vec3 v_current;\nvarying vec3 v_up;\n' +
       shader.vertexShader
     )
       .replace(
         'void main() {',
-        'void main() {\n  float seaMorph = terrainMorphAt(position);\n  float seaDepth = mix(depth, coarseDepth, seaMorph);\n  v_travel = mix(travel.x, travel.y, seaMorph);\n  v_across = mix(travel.z, travel.w, seaMorph);\n  v_ice = mix(ice.x, ice.y, seaMorph);\n  v_inland = inland;\n  v_dry = dry;\n  v_rapids = rapids;\n  v_current = current;\n  v_up = normalize(normalMatrix * normalize(position));',
+        'void main() {\n  float seaMorph = terrainMorphAt(position);\n  float seaDepth = mix(depth, coarseDepth, seaMorph);\n  v_river = vec2(mix(rapids.y, rapids.z, seaMorph), rapids.w);\n  v_travel = mix(travel.x, travel.y, seaMorph);\n  v_across = mix(travel.z, travel.w, seaMorph);\n  v_ice = mix(ice.x, ice.y, seaMorph);\n  v_inland = inland;\n  v_dry = dry;\n  v_rapids = rapids.x;\n  v_current = current;\n  v_up = normalize(normalMatrix * normalize(position));',
       )
       .replace('v_depth = depth;', 'v_depth = seaDepth;')
       .replace('smoothstep(0.0, 0.0004, depth)', 'smoothstep(0.0, 0.0004, seaDepth)')
@@ -105,7 +105,7 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
         // A bounded moving surface, not only a moving highlight. The
         // receiver-chain coordinate decreases downstream and blends with
         // the parent grid, so adjacent LODs share the traveling ripple.
-        float streamV = inland * smoothstep(0.02, 0.3, length(current)) * (1.0 - smoothstep(0.4, 0.9, v_ice));
+        float streamV = inland * smoothstep(0.2, 0.8, rapids.w) * smoothstep(0.02, 0.3, length(current)) * (1.0 - smoothstep(0.4, 0.9, v_ice));
         float streamWave = sin(6.2831853 * fract(v_travel * 450.0 + detailTime * 0.65));
         float streamLift = min(max(seaDepth, 0.0) * 0.12, 0.000025) * streamV * (1.0 - dry) * (1.0 - smoothstep(0.04, 0.16, length((modelViewMatrix * vec4(position, 1.0)).xyz)));
         waveOffset += normalize(position) * streamWave * streamLift;
@@ -118,7 +118,7 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
       value: seaIce instanceof THREE.Color ? seaIce : new THREE.Color(0.9, 0.94, 0.97),
     }
     shader.fragmentShader =
-      'varying float v_travel;\nvarying float v_across;\nuniform vec3 seaSky;\nuniform vec3 seaZenith;\nuniform vec3 seaIce;\nvarying float v_dry;\nvarying vec3 v_up;\nvarying float v_ice;\nvarying float v_inland;\nvarying float v_rapids;\nvarying vec3 v_current;\nvarying float v_jac;\nvarying float v_heave;\n' +
+      'varying vec2 v_river;\nvarying float v_travel;\nvarying float v_across;\nuniform vec3 seaSky;\nuniform vec3 seaZenith;\nuniform vec3 seaIce;\nvarying float v_dry;\nvarying vec3 v_up;\nvarying float v_ice;\nvarying float v_inland;\nvarying float v_rapids;\nvarying vec3 v_current;\nvarying float v_jac;\nvarying float v_heave;\n' +
       shader.fragmentShader
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -126,7 +126,7 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
         /* glsl */ `#include <color_fragment>
         // Among dry vertices the sheet is only held for the shore to meet
         // (patch-data.ts): not drawn, and faded out towards one.
-        if (v_dry > 0.97) discard;
+        if (v_dry > 0.97 || (v_inland > 0.5 && v_depth <= 0.0)) discard;
         float seaDistance = length(vViewPosition);
         float seaNear = 1.0 - smoothstep(0.015, 0.12, seaDistance);
         vec3 drift = vec3(detailTime * 0.9, detailTime * 0.6, -detailTime * 0.7) * 0.001;
@@ -180,14 +180,15 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
         // Each crest and foam parcel follows one receiver-chain distance,
         // rather than crossfading two unrelated positions on a static skin.
         float run = length(v_current);
-        float stream = smoothstep(0.02, 0.3, run) * v_inland * (1.0 - smoothstep(0.4, 0.9, v_ice));
+        float riverBody = smoothstep(0.2, 0.8, v_river.y) * v_inland * (1.0 - smoothstep(0.4, 0.9, v_ice));
+        float stream = smoothstep(0.02, 0.3, run) * riverBody;
         float riverCoordinate = v_travel * 450.0;
         float streamDetail = 1.0 - smoothstep(0.15, 0.65, max(fwidth(riverCoordinate), length(fwidth(vDetailPosition)) * 1200.0));
         float parcel = riverCoordinate + detailTime * 0.65;
         float parcelId = floor(parcel);
         float progress = fract(parcel);
         float streamRipple = sin(6.2831853 * progress);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.12, 0.105), stream * 0.72);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.12, 0.105), riverBody * 0.72);
         diffuseColor.rgb *= 1.0 + streamRipple * stream * streamDetail * 0.09;
         float rapid = v_rapids * (1.0 - smoothstep(0.4, 0.9, v_ice));
         // A parcel keeps its own identity while it moves. Its hash changes
@@ -197,10 +198,11 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
         // Texture coordinates move with the parcel, including across the
         // channel: individual flecks travel instead of lighting fixed noise.
         float foamDetail = 1.0 - smoothstep(0.2, 0.75, fwidth(v_across * 9000.0));
-        float parcelBreak = smoothstep(0.38, 0.68, detailNoise(vec3(v_across * 9000.0, progress * 18.0, parcelId * 0.37)));
+        float eddy = sin(v_across * 6000.0 - detailTime * 1.5) * v_river.x * 0.45;
+        float parcelBreak = smoothstep(0.38, 0.68, detailNoise(vec3(v_across * 9000.0 + eddy, progress * 18.0, parcelId * 0.37)));
         float hasParcel = smoothstep(0.18, 0.4, parcelShape);
         float bankContact = smoothstep(0.0, 0.00006, v_depth) * (1.0 - smoothstep(0.05, 0.75, v_dry));
-        float whitewater = parcelBody * parcelBreak * hasParcel * mix(0.22, 0.8, rapid) * stream * bankContact * streamDetail * foamDetail;
+        float whitewater = parcelBody * parcelBreak * hasParcel * mix(0.1, 0.8, clamp(rapid * 0.65 + v_river.x * 0.7, 0.0, 1.0)) * stream * bankContact * streamDetail * foamDetail;
         foam = max(foam, whitewater);
         float white = clamp(foam + caps, 0.0, 1.0);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.95, 0.97), white);
@@ -250,7 +252,7 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
           vec3 mirrored = mix(seaSky, seaZenith, smoothstep(0.0, 0.45, rise));
           // Flowing shallow water keeps its body colour between glints;
           // a broad sky reflection used to bleach the whole creek.
-          totalEmissiveRadiance += mirrored * mirror * (1.0 - white) * (1.0 - stream * 0.9);
+          totalEmissiveRadiance += mirrored * mirror * (1.0 - white) * (1.0 - riverBody * 0.9);
           diffuseColor.a = mix(diffuseColor.a, 1.0, mirror * 0.85);
           // Light through the crests: a wave between the eye and the sun
           // glows green-turquoise along its top, which is what makes the
@@ -311,7 +313,7 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
           float sparkle = detailNoise(vDetailPosition * 3000.0 + vec3(detailTime * 1.1, -detailTime * 0.8, detailTime * 0.5) * 0.004);
           float glassy = seaNear * (1.0 - smoothstep(0.9, 1.0, v_ice));
           roughnessFactor = mix(roughnessFactor, 0.11 + 0.2 * sparkle, glassy * 0.85);
-          roughnessFactor = mix(roughnessFactor, 0.42 + 0.12 * white, stream * streamDetail);
+          roughnessFactor = mix(roughnessFactor, 0.42 + 0.12 * white, riverBody * streamDetail);
           // From afar a pixel spans many waves facing every way, so the sea
           // is rougher there: the sun's glint is a broad soft sheen, as it
           // is on a real ocean from orbit, not a hard white spot.
@@ -325,7 +327,7 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
         '#include <lights_physical_fragment>',
         /* glsl */ `#include <lights_physical_fragment>
         #ifdef USE_CLEARCOAT
-          material.clearcoat *= (1.0 - packIce) * (1.0 - stream * 0.95);
+          material.clearcoat *= (1.0 - packIce) * (1.0 - riverBody * 0.95);
           material.clearcoatRoughness = mix(material.clearcoatRoughness, 0.85, packIce);
         #endif`,
       )
@@ -337,8 +339,8 @@ export function withWaterDetail(material: THREE.Material): THREE.Material {
         {
           float ringDim = (1.0 - ringShadowFrom(vDetailPosition, detailCloudSun)) * (1.0 - moonShadowFrom(vDetailPosition, detailCloudSun));
           reflectedLight.directDiffuse *= ringDim;
-          reflectedLight.directSpecular *= ringDim * (1.0 - stream * 0.75);
-          reflectedLight.indirectSpecular *= 1.0 - stream * 0.6;
+          reflectedLight.directSpecular *= ringDim * (1.0 - riverBody * 0.75);
+          reflectedLight.indirectSpecular *= 1.0 - riverBody * 0.6;
           // From afar the night side's sea is dark too, as the ground is:
           // the sky's one fill and its mirror both dimmed where the sun is down.
           #if NUM_DIR_LIGHTS > 0

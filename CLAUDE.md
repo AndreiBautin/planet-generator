@@ -177,6 +177,12 @@ decision, in the commit message.
   interpolate it with ground morph/stitch and transfer its buffer. Zeroing bank
   coordinates filtered motion out of narrow creeks. Do not add it to ground's
   already full attribute list or put drainage work on the page.
+- **Creek obstacles are sampled with the same carved floor/water rule**
+  (`wetHeightAt`, patch-data.ts). `river-obstacles.ts` caches fixed world tiles,
+  not camera-dependent fields; only level 6+ patches use the bounded worker
+  solve. The local steady field is not a full fluid simulation. Pack wake into
+  water's existing `rapids` attribute (vec4); an extra wake attribute exceeded
+  the actual driver limit even when the geometry attribute count looked safe.
 - **The swell is one table** (`swell.ts`): the water shader is generated
   from it and ships ride it by `swellHeaveAt`. Its steepnesses are held
   short of folding by `swell.test.ts`.

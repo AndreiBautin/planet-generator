@@ -15,6 +15,7 @@ import { directionOn, patchAngle, patchUv, type PatchKey } from './cube'
 import { waterSheetOf, type WaterSheet } from './water-sheet'
 import { dryWaterLevel } from './shore-level'
 import { riverSectionAt } from './river-travel'
+import { riverObstacleAt } from './river-obstacles'
 
 /**
  * One patch of ground as typed arrays: a grid of (segments + 1)² vertices
@@ -146,6 +147,40 @@ function drawnHeight(
   }
 }
 
+/** The exact carved floor and water level used by patches and obstacle probes. */
+function wetHeightAt(
+  planet: Planet,
+  hydrology: ReturnType<typeof hydrologyOf> | undefined,
+  x: number,
+  y: number,
+  z: number,
+  near: Map<number, readonly number[]>,
+) {
+  const { surface, fine, drawn } = drawnHeight(planet, x, y, z)
+  // A river cuts its bed into the ground, and carries water a little
+  // below its banks; a lake fills its hollow to the rim.
+  let bed = drawn
+  let level = Number.NEGATIVE_INFINITY
+  let river = 0
+  let flow: readonly [number, number, number] = [0, 0, 0]
+  if (surface.height < 0) level = 0
+  else if (hydrology !== undefined) {
+    // Carved wherever the river runs, snow or not; only the water is
+    // withheld on snow, where a river lies frozen. Skipped on snow
+    // altogether, the bed stopped dead at the snow line, and the uncut
+    // snow stood over the cut channel as a white lid on a wall.
+    const here = waterAt(planet, hydrology, [x, y, z], near)
+    river = here.river
+    flow = here.flow
+    bed = drawn - here.carve
+    if (surface.biome !== 'snow') {
+      if (here.river > 0.35) level = drawn - here.carve * 0.45
+      if (bed < here.lake) level = Math.max(level, here.lake)
+    }
+  }
+  return { surface, fine, drawn, bed, level, river, flow }
+}
+
 /** The tallest a tree stands near the eye, in radii (forest.ts: a size of 1.4 at the finest level), with a little to spare. */
 const TREE_TOP = 0.0024
 
@@ -220,6 +255,7 @@ export function samplePatch(planet: Planet, key: PatchKey, segments: number): Pa
   const rapids = new Float32Array(vertexCount(segments))
   const current = new Float32Array(vertexCount(segments) * 3)
   const travel = new Float32Array(vertexCount(segments) * 4)
+  const wake = new Float32Array(vertexCount(segments) * 3)
   const reef = new Float32Array(vertexCount(segments))
   const farm = new Float32Array(vertexCount(segments))
   // No clearings or fields where nothing is built (scenery.ts): the wood
@@ -240,34 +276,29 @@ export function samplePatch(planet: Planet, key: PatchKey, segments: number): Pa
   const hydrology = planet.molten ? undefined : hydrologyOf(planet)
   const near = new Map<number, readonly number[]>()
   const nearer = new Map<number, readonly number[]>()
+  const probeNear = new Map<number, readonly number[]>()
+  const probe = (at: readonly [number, number, number]) => {
+    const here = wetHeightAt(planet, hydrology, ...at, probeNear)
+    const section =
+      hydrology === undefined ? { travel: 0, across: 0 } : riverSectionAt(hydrology, at, probeNear)
+    return {
+      floor: 1 + liftOf(here.bed, planet.relief),
+      water: Number.isFinite(here.level)
+        ? Math.max(SEA_RADIUS, 1 + liftOf(here.level, planet.relief))
+        : 0,
+      river: here.river,
+      ...section,
+    }
+  }
   let hasSea = false
 
   for (let j = -2; j <= segments + 2; j += 1) {
     for (let i = -2; i <= segments + 2; i += 1) {
       const [u, v] = patchUv(key, i / segments, j / segments)
       const [x, y, z] = directionOn(key.face, u, v)
-      const { surface, fine, drawn } = drawnHeight(planet, x, y, z)
-      // A river cuts its bed into the ground, and carries water a little
-      // below its banks; a lake fills its hollow to the rim.
-      let bed = drawn
-      let level = Number.NEGATIVE_INFINITY
-      let river = 0
-      let flow: readonly [number, number, number] = [0, 0, 0]
-      if (surface.height < 0) level = 0
-      else if (hydrology !== undefined) {
-        // Carved wherever the river runs, snow or not; only the water is
-        // withheld on snow, where a river lies frozen. Skipped on snow
-        // altogether, the bed stopped dead at the snow line, and the uncut
-        // snow stood over the cut channel as a white lid on a wall.
-        const here = waterAt(planet, hydrology, [x, y, z], near)
-        river = here.river
-        flow = here.flow
-        bed = drawn - here.carve
-        if (surface.biome !== 'snow') {
-          if (here.river > 0.35) level = drawn - here.carve * 0.45
-          if (bed < here.lake) level = Math.max(level, here.lake)
-        }
-      }
+      const sampled = wetHeightAt(planet, hydrology, x, y, z, near)
+      const { surface, fine, bed, level, river } = sampled
+      let flow = sampled.flow
       const radius = 1 + liftOf(bed, planet.relief)
       if (Number.isFinite(level))
         wet[(j + 2) * ring + (i + 2)] =
@@ -276,10 +307,24 @@ export function samplePatch(planet: Planet, key: PatchKey, segments: number): Pa
       wide[at] = x * radius
       wide[at + 1] = y * radius
       wide[at + 2] = z * radius
-      if (hydrology !== undefined && river > 0.2) {
-        const section = riverSectionAt(hydrology, [x, y, z], near)
+      let obstacleWake = 0
+      if (hydrology !== undefined && river > 0.2 && Number.isFinite(level)) {
+        const base = riverSectionAt(hydrology, [x, y, z], near)
+        // Coarse orbit patches cannot resolve these obstacles and must not
+        // build fine flow tiles across the whole planet at startup.
+        const section =
+          key.level >= 6
+            ? riverObstacleAt(planet, [x, y, z], probe, {
+                floor: radius,
+                water: wet[(j + 2) * ring + (i + 2)] ?? 0,
+                river,
+                ...base,
+              })
+            : { ...base, velocity: flow, wake: 0 }
         wideTravel[(j + 2) * ring + (i + 2)] = section.travel
         wideAcross[(j + 2) * ring + (i + 2)] = section.across
+        flow = section.velocity
+        obstacleWake = section.wake
       }
       if (i < 0 || j < 0 || i > segments || j > segments) continue
       if (hydrology !== undefined) {
@@ -308,6 +353,8 @@ export function samplePatch(planet: Planet, key: PatchKey, segments: number): Pa
       }
       travel[(j * side + i) * 4] = wideTravel[(j + 2) * ring + (i + 2)] ?? 0
       travel[(j * side + i) * 4 + 2] = wideAcross[(j + 2) * ring + (i + 2)] ?? 0
+      wake[(j * side + i) * 3] = obstacleWake
+      wake[(j * side + i) * 3 + 2] = river
       wetted[j * side + i] = river
       if (river > 0.2 && Number.isFinite(level) && surface.height >= 0) {
         const w = Math.min(1, river)
@@ -657,6 +704,7 @@ export function samplePatch(planet: Planet, key: PatchKey, segments: number): Pa
           coarsePattern[vertex * 4 + k] =
             (coarsePattern[vertex * 4 + k] ?? 0) + (pattern[from * 4 + k] ?? 0) * share
         }
+        wake[vertex * 3 + 1] = (wake[vertex * 3 + 1] ?? 0) + (wake[from * 3] ?? 0) * share
         travel[vertex * 4 + 1] = (travel[vertex * 4 + 1] ?? 0) + (travel[from * 4] ?? 0) * share
         travel[vertex * 4 + 3] = (travel[vertex * 4 + 3] ?? 0) + (travel[from * 4 + 2] ?? 0) * share
         ice[vertex * 2 + 1] = (ice[vertex * 2 + 1] ?? 0) + (ice[from * 2] ?? 0) * share
@@ -701,6 +749,7 @@ export function samplePatch(planet: Planet, key: PatchKey, segments: number): Pa
         coarsePattern[skirt * 4 + k] = coarsePattern[vertex * 4 + k] ?? 0
       water[skirt] = water[vertex] ?? 0
       dry[skirt] = dry[vertex] ?? 0
+      for (let k = 0; k < 3; k += 1) wake[skirt * 3 + k] = wake[vertex * 3 + k] ?? 0
       for (let k = 0; k < 4; k += 1) travel[skirt * 4 + k] = travel[vertex * 4 + k] ?? 0
       mist[skirt] = mist[vertex] ?? 0
       rapids[skirt] = rapids[vertex] ?? 0
@@ -735,7 +784,9 @@ export function samplePatch(planet: Planet, key: PatchKey, segments: number): Pa
     ground,
     water,
     dry,
-    sea: hasSea ? waterSheetOf({ positions, coarsePositions, water, dry, travel }) : undefined,
+    sea: hasSea
+      ? waterSheetOf({ positions, coarsePositions, water, dry, travel, wake })
+      : undefined,
   }
 }
 
