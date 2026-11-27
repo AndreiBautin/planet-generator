@@ -1,5 +1,21 @@
 # History
 
+## 2026-11-27 - Soften snow lighting without flattening the ranges
+
+The second frozen-surface path is land snow, separate from sea ice. Its
+photograph supplied a full normal-map tilt and an additional luminance
+bump; on bright snow that fine lighting can sparkle during camera motion.
+Snow now contributes 35 percent of its former texture-normal tilt and a
+quarter of the extra luminance bump, with roughness at least 0.8 on full
+snow cover. The colour photograph, ridge geometry, exposed stone, other
+ground layers and molten shader retain their existing paths.
+
+Native review used the same `83tzj46` mountain postcard as the mountain
+pass and released it into flight. The white slopes read more softly while
+the rock spines and gullies remained visible in successive captures.
+This is bounded native observation, not a high-frame-rate temporal
+measurement or proof of zero aliasing on every device.
+
 ## 2026-11-27 - Quiet frozen-sea detail during flight
 
 Solid pack ice still received animated high-frequency water-ripple normals

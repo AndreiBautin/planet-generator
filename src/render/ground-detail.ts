@@ -251,7 +251,12 @@ export function withGroundDetail(
             groundFlat(groundTundra, groundTundraMean, wTundra, p, q, w, albedo, relief);
             groundFlat(groundSalt, groundSaltMean, wSalt, p, q, w, albedo, relief);
             groundLayer(groundSand, groundSandNormal, groundSandMean, wSand, p, q, w, albedo, relief, detailTilt);
-            groundLayer(groundSnow, groundSnowNormal, groundSnowMean, wSnow, p, q, w, albedo, relief, detailTilt);
+            // Snow keeps its photograph, but its fine normals are softer
+            // than bare rock. Full normal-map tilt plus a luminance bump
+            // made the bright surface sparkle as the eye moved.
+            vec3 snowTilt = vec3(0.0);
+            groundLayer(groundSnow, groundSnowNormal, groundSnowMean, wSnow, p, q, w, albedo, relief, snowTilt);
+            detailTilt += snowTilt * 0.35;
             groundLayer(groundStone, groundStoneNormal, groundStoneMean, wStone, p, q, w, albedo, relief, detailTilt);
             // A third, finer scale within a glide's reach of the ground:
             // the near scale is four texels to a pixel from a low glide
@@ -279,7 +284,7 @@ export function withGroundDetail(
             relief /= total;
             detailTilt *= texFade / total;
             diffuseColor.rgb *= mix(vec3(1.0), albedo * 2.0, texFade);
-            detailHeight += (relief - 0.5) * 1.2 * texFade;
+            detailHeight += (relief - 0.5) * 1.2 * texFade${molten ? '' : ' * (1.0 - clamp(v_pattern.z, 0.0, 1.0) * 0.75)'};
             // The high points of a surface are worn smoother than its
             // hollows, and snow has a sheen stone has not.
             float sheen = ${molten ? '0.0' : 'v_pattern.z'};
@@ -465,7 +470,8 @@ export function withGroundDetail(
       .replace(
         '#include <roughnessmap_fragment>',
         /* glsl */ `#include <roughnessmap_fragment>
-        roughnessFactor = clamp(roughnessFactor * detailRough, 0.3, 1.0);`,
+        roughnessFactor = clamp(roughnessFactor * detailRough, 0.3, 1.0);
+        ${molten ? '' : 'roughnessFactor = max(roughnessFactor, 0.8 * clamp(v_pattern.z, 0.0, 1.0));'}`,
       )
       .replace(
         '#include <normal_fragment_maps>',
