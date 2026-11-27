@@ -2559,3 +2559,7 @@ compare a change by the part it touched, not the frame's total.
 - **A hidden pane left for long throttles its timers to seconds**; a run
   of `await sleep` steps then crawls and `javascript_tool` times out. A
   reload does not cure it; showing the pane does.
+
+The demo return is an unboxed chevron with a 44px hit area, keyboard focus ring,
+accessible project-specific label and a Back to portfolio tooltip. Hover adds a
+subtle glow; no persistent Portfolio text competes with the scene.

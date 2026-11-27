@@ -96,33 +96,34 @@
       .portfolio-return {
         display: inline-flex;
         align-items: center;
-        min-height: 36px;
-        gap: 9px;
-        padding: 0 12px;
-        border: 1px solid var(--edge);
-        border-radius: 10px;
-        background: var(--glass);
-        backdrop-filter: var(--blur);
-        margin-bottom: 4px;
+        justify-content: center;
+        align-self: flex-start;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: transparent;
         color: var(--dim);
-        font-size: 11px;
         text-decoration: none;
         pointer-events: auto;
       }
       .portfolio-return::before {
         content: '';
-        width: 7px;
-        height: 7px;
+        width: 9px;
+        height: 9px;
         border-left: 1px solid currentColor;
         border-bottom: 1px solid currentColor;
-        transform: rotate(45deg);
+        transform: translateX(2px) rotate(45deg);
       }
       .portfolio-return:hover {
         color: var(--ink);
+        background: #a8c0e00a;
+        filter: drop-shadow(0 0 6px currentColor);
       }
       .portfolio-return:focus-visible {
-        outline: 2px solid var(--accent);
-        outline-offset: 4px;
+        outline: 2px solid currentColor;
+        outline-offset: 2px;
       }
       /* A new world's name arrives rather than being swapped in. */
       .title h1.arrived {
@@ -1459,8 +1460,8 @@
         class="portfolio-return"
         href="https://andreibautin.github.io/#terra"
         aria-label="Return to TERRA in the portfolio"
-        >Portfolio</a
-      >
+        title="Back to portfolio"
+      ></a>
       <p class="terra-brand">TERRA <span>Procedural planet explorer</span></p>
       <h1 id="name">&nbsp;</h1>
       <p><span id="kind"></span><span class="dot">·</span><span class="seed" id="seed"></span></p>
