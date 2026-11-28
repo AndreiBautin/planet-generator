@@ -11,7 +11,15 @@ import type { Clock } from '@/app/clock'
  * caller's to know.
  */
 export interface GestureHandlers {
-  /** Mouse movement in screen-height units, without a held button. Undefined resets entry. */
+  /**
+   * Where the mouse is over the canvas, with no button held on it: from the
+   * canvas centre (0, 0), in half canvas heights on both axes, x positive to
+   * the right and y positive down. So a cursor left of centre is negative
+   * wherever it is moving, and a wide screen reaches past 1 sideways.
+   * Undefined when there is no hovering mouse to read: it left, a button
+   * went down, the window lost focus. The caller decides what a position
+   * steers, and where its neutral zone is.
+   */
   readonly point?: (point: { readonly x: number; readonly y: number } | undefined) => void
   /** A finger landed. */
   readonly grab: () => void
@@ -29,8 +37,27 @@ interface Point {
   readonly y: number
 }
 
-/** A few CSS pixels of hand jitter are free before mouse steering begins. */
-const MOUSE_SLACK = 3
+/**
+ * A pointer position against a box, from its centre in half its height:
+ * the same scale on both axes. A box with no height reads as one pixel
+ * tall rather than dividing by nought.
+ */
+export function centred(
+  clientX: number,
+  clientY: number,
+  box: {
+    readonly left: number
+    readonly top: number
+    readonly width: number
+    readonly height: number
+  },
+): Point {
+  const half = Math.max(1, box.height / 2)
+  return {
+    x: (clientX - (box.left + box.width / 2)) / half,
+    y: (clientY - (box.top + box.height / 2)) / half,
+  }
+}
 
 export function attachGestures(
   target: HTMLElement,
@@ -39,7 +66,6 @@ export function attachGestures(
 ): () => void {
   let lastMoveAt = clock.now()
   const pointers = new Map<number, Point>()
-  let mouse: Point | undefined
 
   const gap = (): number => {
     const [a, b] = [...pointers.values()]
@@ -47,7 +73,7 @@ export function attachGestures(
   }
 
   const down = (event: PointerEvent): void => {
-    mouse = undefined
+    // A held button is a drag, never a position as well.
     handlers.point?.(undefined)
     target.setPointerCapture(event.pointerId)
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
@@ -57,23 +83,9 @@ export function attachGestures(
 
   const move = (event: PointerEvent): void => {
     if (event.pointerType === 'mouse' && pointers.size === 0) {
-      const previous = mouse
-      if (previous === undefined) mouse = { x: event.clientX, y: event.clientY }
-      // The entry event establishes a baseline; returning from a button or
-      // another window must not turn by the gap across the screen.
-      if (previous !== undefined) {
-        const dx = event.clientX - previous.x
-        const dy = event.clientY - previous.y
-        const distance = Math.hypot(dx, dy)
-        if (distance > MOUSE_SLACK) {
-          // Keep an anchor just behind the pointer. Slow intentional movement
-          // accumulates past the buffer; individual tiny events are not lost.
-          const share = (distance - MOUSE_SLACK) / distance
-          mouse = { x: previous.x + dx * share, y: previous.y + dy * share }
-          const height = Math.max(1, target.clientHeight)
-          handlers.point?.({ x: (dx * share) / height, y: (dy * share) / height })
-        }
-      }
+      // Every hovering move says where the cursor is now, the first included.
+      const point = centred(event.clientX, event.clientY, target.getBoundingClientRect())
+      if (Number.isFinite(point.x) && Number.isFinite(point.y)) handlers.point?.(point)
     }
     const before = pointers.get(event.pointerId)
     if (before === undefined) return
@@ -96,7 +108,8 @@ export function attachGestures(
   }
 
   const up = (event: PointerEvent): void => {
-    mouse = undefined
+    // After a press, no position until the mouse moves again.
+    if (event.pointerType === 'mouse') handlers.point?.(undefined)
     if (!pointers.delete(event.pointerId)) return
     // Lifting one finger of a pinch leaves the other holding on; only the
     // last finger lets go.
@@ -109,7 +122,6 @@ export function attachGestures(
     handlers.wheel(event.deltaY)
   }
   const neutral = (): void => {
-    mouse = undefined
     handlers.point?.(undefined)
   }
   const cancel = (): void => {
