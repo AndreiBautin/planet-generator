@@ -78,6 +78,9 @@ export function slotOf(name: string | undefined): number | undefined {
   return digit === null ? undefined : Number(digit[1]) - 1
 }
 
+/** The keys a panel answers to: close it, either way. */
+const PANEL_KEYS = new Set(['Tab', 'Escape'])
+
 /** Keys whose browser default (scrolling, moving focus) the survivor takes over. */
 const TAKEN = new Set(['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'])
 
@@ -98,6 +101,7 @@ export function attachKeys(
   target: EventTarget,
   active: () => boolean,
   act: (name: string) => void,
+  panel: () => boolean = () => false,
 ): Keys {
   const held = new Set<string>()
   target.addEventListener('keydown', (raw) => {
@@ -109,6 +113,15 @@ export function attachKeys(
       (event.ctrlKey === true || event.metaKey === true || event.altKey === true) &&
       !MODIFIERS.has(name)
     if (chord) return
+    if (panel()) {
+      // A panel is open: only its own keys. Nothing is held, so nothing
+      // walks, and Space, Enter and the arrows keep their native work on
+      // the panel's buttons.
+      if (!PANEL_KEYS.has(name)) return
+      if (name === 'Tab') event.preventDefault()
+      if (event.repeat !== true) act(name)
+      return
+    }
     if (TAKEN.has(name)) event.preventDefault()
     held.add(name)
     if (event.repeat !== true) act(name)
@@ -155,3 +168,99 @@ export function requestCapture(element: {
 
 /** A press and release this close together, in pixels, is a click rather than a drag. */
 export const CLICK_SLOP = 5
+
+/** What the mouse does now: see `createCaptureGate`. */
+type MouseMode = 'free' | 'captured' | 'refused'
+
+export interface CaptureDocument {
+  readonly pointerLockElement: unknown
+  readonly exitPointerLock: () => void
+}
+
+export interface CaptureGate {
+  readonly mode: () => MouseMode
+  /** Ask for the mouse, if it may be had now. */
+  readonly ask: () => void
+  /**
+   * Take back any right to the mouse: a request still on its way is no
+   * longer this page's to keep, and a lock held now is let go.
+   */
+  readonly revoke: () => void
+  /** The browser's `pointerlockchange`: keep a grant only while it is still allowed. */
+  readonly changed: () => void
+  /** The browser's `pointerlockerror`. */
+  readonly failed: () => void
+}
+
+/**
+ * Who owns the mouse capture, and when. A request carries the epoch it was
+ * made in; `revoke` (opening Craft, leaving on foot, a world changing, the
+ * page hidden) moves the epoch on and lets go of a held lock. A grant that
+ * arrives later — its promise, or only its `pointerlockchange` in browsers
+ * that return nothing — is let go again at once when `permitted` says no or
+ * its epoch has passed, and never changes the mode: it cannot take the
+ * mouse from Craft or from the orbit after leaving.
+ */
+export function createCaptureGate(parts: {
+  readonly element: { readonly requestPointerLock?: () => unknown }
+  readonly document: CaptureDocument
+  readonly permitted: () => boolean
+  readonly onRefused: () => void
+  readonly onMode: () => void
+}): CaptureGate {
+  const { element, document: doc, permitted } = parts
+  let mode: MouseMode = 'free'
+  let epoch = 0
+  /** The epoch of the last request; a grant is kept only for the epoch it was asked in. */
+  let asked = -1
+  const held = (): boolean => doc.pointerLockElement === element
+  const setMode = (next: MouseMode): void => {
+    if (next === mode) return
+    mode = next
+    parts.onMode()
+  }
+  const release = (): void => {
+    if (held()) doc.exitPointerLock()
+  }
+  return {
+    mode: () => mode,
+    ask: () => {
+      if (!permitted() || mode === 'refused' || held()) return
+      const mine = epoch
+      asked = mine
+      void requestCapture(element).then((result) => {
+        if (mine !== epoch || !permitted()) {
+          release()
+          return
+        }
+        if (result === 'captured') {
+          if (held()) setMode('captured')
+          return
+        }
+        setMode('refused')
+        parts.onRefused()
+      })
+    },
+    revoke: () => {
+      epoch += 1
+      release()
+      if (mode === 'captured') setMode('free')
+    },
+    changed: () => {
+      if (held()) {
+        if (!permitted() || asked !== epoch) {
+          doc.exitPointerLock()
+          return
+        }
+        setMode('captured')
+        return
+      }
+      if (mode === 'captured') setMode('free')
+    },
+    failed: () => {
+      if (!permitted()) return
+      setMode('refused')
+      parts.onRefused()
+    },
+  }
+}

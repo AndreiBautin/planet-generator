@@ -387,3 +387,14 @@ The DOM wiring in `survival.ts` (mouse modes, Craft, HUD focus) is not run in
 Node; whether Craft was really unseen or an automation artefact is the
 parent's native recheck.
 The final artifact check requests every service-worker precache file (including all normal maps), validates nonempty bytes, and checks HEAD on a missing resource. It also asserts the integrated Worker transport budget and foreign-origin rejection, preventing an older worker worktree build from passing as the hardened release.
+
+A cross-review then found two lifecycle gaps: a pointer lock granted after
+Craft opened, the survivor left, or the world changed was kept (the page only
+exited a lock it already held), and keys pressed with Craft open still walked
+the survivor. `createCaptureGate` now owns capture by epoch and releases late
+or unpermitted grants at `pointerlockchange`; `attachKeys` takes a panel
+state. `survival-input.test.ts` covers late grants by promise and by change
+event alone, a grant landing after Craft closed again, asking while not
+permitted, revoking a held lock, refusal and `pointerlockerror`, and
+Craft-open W, digit, E and F suppression with Tab and Escape still acting and
+Space, Enter and arrows left native.

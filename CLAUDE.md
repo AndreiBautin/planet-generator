@@ -321,6 +321,13 @@ decision, in the commit message.
   only asks for capture), `captured`, or `refused` (drag to look, click
   to act) — a refused capture is said, never a click that does nothing.
   HUD buttons never take focus, so Space and Enter cannot press them again.
+- **The mouse capture is owned through `createCaptureGate`**: a request
+  carries an epoch; opening Craft, leaving on foot, a world change and a
+  hidden page `revoke` it. A grant kept is one asked for in the current
+  epoch while `permitted` (on foot, no panel, page shown); any other is let
+  go at `pointerlockchange`. While Craft is open `attachKeys` holds
+  nothing and answers only Tab and Escape, leaving Space, Enter and the
+  arrows to the recipe buttons; keys are cleared on open and close.
 - **Port 5185 serves the API too**: the `terra-api` plugin in
   `vite.config.ts` runs the same worker under dev (`ssrLoadModule`) and
   preview (`dist-server/worker.js`). `pnpm build` makes both bundles.

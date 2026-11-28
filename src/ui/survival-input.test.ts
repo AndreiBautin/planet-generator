@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   attachKeys,
+  createCaptureGate,
   isEditable,
   keyName,
   requestCapture,
@@ -154,5 +155,222 @@ describe('capturing the mouse', () => {
     ).toBe('refused')
     expect(await requestCapture({ requestPointerLock: () => undefined })).toBe('captured')
     expect(await requestCapture({})).toBe('unsupported')
+  })
+})
+
+describe('with Craft open', () => {
+  function panelSetup() {
+    const target = new EventTarget()
+    const acted: string[] = []
+    let open = true
+    const keys = attachKeys(
+      target,
+      () => true,
+      (name) => acted.push(name),
+      () => open,
+    )
+    const send = (type: 'keydown' | 'keyup', init: KeyLike): Event => {
+      const event = key(type, init)
+      target.dispatchEvent(event)
+      return event
+    }
+    return {
+      acted,
+      keys,
+      send,
+      close: () => {
+        open = false
+      },
+    }
+  }
+
+  it('holds nothing and acts on nothing but Tab and Escape', () => {
+    const { acted, keys, send } = panelSetup()
+    send('keydown', { code: 'KeyW', key: 'w' })
+    send('keydown', { code: 'Digit5', key: '5' })
+    send('keydown', { code: 'KeyE', key: 'e' })
+    send('keydown', { code: 'KeyF', key: 'f' })
+    expect(keys.held().size).toBe(0)
+    expect(acted).toEqual([])
+    const tab = send('keydown', { code: 'Tab', key: 'Tab' })
+    const escape = send('keydown', { code: 'Escape', key: 'Escape' })
+    expect(acted).toEqual(['Tab', 'Escape'])
+    expect(tab.defaultPrevented).toBe(true)
+    expect(escape.defaultPrevented).toBe(false)
+  })
+
+  it('leaves Space, Enter and the arrows to the recipe buttons', () => {
+    const { send } = panelSetup()
+    for (const init of [
+      { code: 'Space', key: ' ' },
+      { code: 'Enter', key: 'Enter' },
+      { code: 'ArrowDown', key: 'ArrowDown' },
+    ])
+      expect(send('keydown', init).defaultPrevented).toBe(false)
+  })
+
+  it('does not walk on after closing with a key pressed inside the panel', () => {
+    const { keys, send, close } = panelSetup()
+    send('keydown', { code: 'KeyW', key: 'w' })
+    close()
+    keys.clear()
+    expect(keys.held().has('KeyW')).toBe(false)
+    // Held again only by a press after the panel closed.
+    send('keydown', { code: 'KeyW', key: 'w', repeat: true })
+    expect(keys.held().has('KeyW')).toBe(true)
+  })
+})
+
+describe('who owns the mouse', () => {
+  /** A page and a canvas whose lock the test grants by hand, as the browser would later. */
+  function page(api: 'promise' | 'void' | 'reject' = 'promise') {
+    const doc = {
+      pointerLockElement: null as unknown,
+      exits: 0,
+      exitPointerLock() {
+        doc.pointerLockElement = null
+        doc.exits += 1
+      },
+    }
+    let grant: (() => void) | undefined
+    let refuse: (() => void) | undefined
+    const element = {
+      requestPointerLock: (): Promise<void> | undefined => {
+        if (api === 'void') return undefined
+        return new Promise<void>((resolve, reject) => {
+          grant = () => {
+            doc.pointerLockElement = element
+            resolve()
+          }
+          refuse = () => {
+            reject(new Error('exited'))
+          }
+        })
+      },
+    }
+    let permitted = true
+    let refusals = 0
+    const gate = createCaptureGate({
+      element,
+      document: doc,
+      permitted: () => permitted,
+      onRefused: () => {
+        refusals += 1
+      },
+      onMode: () => undefined,
+    })
+    const settle = (): Promise<void> =>
+      new Promise((resolve) => {
+        setTimeout(resolve, 0)
+      })
+    return {
+      doc,
+      gate,
+      settle,
+      grant: () => grant?.(),
+      refuse: () => refuse?.(),
+      /** The browser locking without any promise, then telling the page. */
+      lockNow: () => {
+        doc.pointerLockElement = element
+        gate.changed()
+      },
+      forbid: () => {
+        permitted = false
+      },
+      allow: () => {
+        permitted = true
+      },
+      refusals: () => refusals,
+    }
+  }
+
+  it('keeps a grant that was asked for while allowed', async () => {
+    const p = page()
+    p.gate.ask()
+    p.grant()
+    p.gate.changed()
+    await p.settle()
+    expect(p.gate.mode()).toBe('captured')
+    expect(p.doc.exits).toBe(0)
+    // Esc: the browser lets go, and the page is free to ask again.
+    p.doc.pointerLockElement = null
+    p.gate.changed()
+    expect(p.gate.mode()).toBe('free')
+  })
+
+  it('lets go of a grant that arrives after Craft opened or the survivor left', async () => {
+    const p = page()
+    p.gate.ask()
+    p.forbid()
+    p.gate.revoke()
+    // The browser's grant lands late: change event first, then the promise.
+    p.grant()
+    p.gate.changed()
+    await p.settle()
+    expect(p.doc.pointerLockElement).toBeNull()
+    expect(p.doc.exits).toBeGreaterThanOrEqual(1)
+    expect(p.gate.mode()).toBe('free')
+  })
+
+  it('lets go of a late grant even if Craft was closed again before it landed', async () => {
+    const p = page()
+    p.gate.ask()
+    p.gate.revoke()
+    p.allow()
+    p.grant()
+    p.gate.changed()
+    await p.settle()
+    expect(p.doc.pointerLockElement).toBeNull()
+    expect(p.gate.mode()).toBe('free')
+  })
+
+  it('releases a lock granted with no promise at all once it is no longer the page’s', () => {
+    const p = page('void')
+    p.gate.ask()
+    p.gate.revoke()
+    p.lockNow()
+    expect(p.doc.pointerLockElement).toBeNull()
+    expect(p.gate.mode()).toBe('free')
+    // Asked again, allowed: kept.
+    p.gate.ask()
+    p.lockNow()
+    expect(p.gate.mode()).toBe('captured')
+  })
+
+  it('does not ask while it may not, and revoking a held lock lets it go', async () => {
+    const p = page()
+    p.forbid()
+    p.gate.ask()
+    p.grant()
+    expect(p.doc.pointerLockElement).toBeNull()
+    p.allow()
+    p.gate.ask()
+    p.grant()
+    p.gate.changed()
+    await p.settle()
+    expect(p.gate.mode()).toBe('captured')
+    p.gate.revoke()
+    expect(p.doc.pointerLockElement).toBeNull()
+    expect(p.gate.mode()).toBe('free')
+  })
+
+  it('a refusal is told once, keeps the drag fallback, and stops asking', async () => {
+    const p = page('reject')
+    p.gate.ask()
+    p.refuse()
+    await p.settle()
+    expect(p.gate.mode()).toBe('refused')
+    expect(p.refusals()).toBe(1)
+    p.gate.ask()
+    await p.settle()
+    expect(p.refusals()).toBe(1)
+    // A pointerlockerror while not allowed changes nothing.
+    const q = page()
+    q.forbid()
+    q.gate.failed()
+    expect(q.gate.mode()).toBe('free')
+    q.allow()
+    q.gate.failed()
+    expect(q.gate.mode()).toBe('refused')
   })
 })

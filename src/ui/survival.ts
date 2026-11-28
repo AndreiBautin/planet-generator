@@ -39,7 +39,7 @@ import type { Rig } from './rig'
 import { createApi, type Answer } from './survival-api'
 import { attachSurvivalHud, itemLabel } from './survival-hud'
 import { loadWorld, placeKey, saveWorld } from './survival-store'
-import { attachKeys, CLICK_SLOP, requestCapture, slotOf } from './survival-input'
+import { attachKeys, CLICK_SLOP, createCaptureGate, slotOf } from './survival-input'
 import {
   eyeOf,
   facing,
@@ -966,11 +966,11 @@ export function attachSurvival(parts: SurvivalParts): Survival {
   const toggleCraft = (): void => {
     const open = !hud.craftOpen()
     hud.craft(world, open)
-    if (open) {
-      // A panel takes the hands off the controls: nothing keeps walking.
-      keyboard.clear()
-      if (document.pointerLockElement === parts.canvas) document.exitPointerLock()
-    }
+    // Either way, nothing pressed before or inside the panel stays held;
+    // and while it is open the mouse is the panel's, even a capture that
+    // was granted late (createCaptureGate).
+    keyboard.clear()
+    if (open) gate.revoke()
     hudNow()
   }
 
@@ -1025,7 +1025,7 @@ export function attachSurvival(parts: SurvivalParts): Survival {
       .join(' · ')
     hud.server(api.status(), detail)
     hud.prompt(describe())
-    hud.mouse(coarse() ? 'touch' : mouse)
+    hud.mouse(coarse() ? 'touch' : gate.mode())
   }
 
   // --- Coming and going -------------------------------------------------------------
@@ -1132,7 +1132,7 @@ export function attachSurvival(parts: SurvivalParts): Survival {
     active = false
     held = undefined
     keyboard.clear()
-    mouse = 'free'
+    gate.revoke()
     down = undefined
     view.showGhost(undefined)
     hud.show(false)
@@ -1185,9 +1185,16 @@ export function attachSurvival(parts: SurvivalParts): Survival {
     else if (name === 'Escape' && hud.craftOpen()) toggleCraft()
     hudNow()
   }
-  const keyboard = attachKeys(window, () => active, onKey)
+  const keyboard = attachKeys(
+    window,
+    () => active,
+    onKey,
+    () => hud.craftOpen(),
+  )
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) keyboard.clear()
+    if (!document.hidden) return
+    keyboard.clear()
+    gate.revoke()
   })
 
   /**
@@ -1196,31 +1203,29 @@ export function attachSurvival(parts: SurvivalParts): Survival {
    * — the browser would not give it, or has none to give — looks by
    * dragging and acts by a click that does not drag.
    */
-  let mouse: 'free' | 'captured' | 'refused' = 'free'
   let down: { x: number; y: number; button: number; dragged: boolean } | undefined
   const coarse = (): boolean => window.matchMedia('(pointer: coarse)').matches
   const press = (button: number): void => {
     if (button === 0) primary()
     else if (button === 2) secondary()
   }
-  const capture = (): void => {
-    void requestCapture(parts.canvas).then((result) => {
-      if (result === 'captured' || !active) return
-      mouse = 'refused'
-      parts.tell('The browser kept the mouse · drag to look, click to act')
+  const gate = createCaptureGate({
+    element: parts.canvas,
+    document,
+    // The mouse is the survivor's only on foot, with no panel open, on a page in view.
+    permitted: () => active && !hud.craftOpen() && !document.hidden,
+    onRefused: () => {
+      if (active) parts.tell('The browser kept the mouse · drag to look, click to act')
+    },
+    onMode: () => {
       hudNow()
-    })
+    },
+  })
+  const capture = (): void => {
+    gate.ask()
   }
-  document.addEventListener('pointerlockchange', () => {
-    if (document.pointerLockElement === parts.canvas) mouse = 'captured'
-    else if (mouse === 'captured') mouse = 'free'
-    hudNow()
-  })
-  document.addEventListener('pointerlockerror', () => {
-    if (!active) return
-    mouse = 'refused'
-    hudNow()
-  })
+  document.addEventListener('pointerlockchange', gate.changed)
+  document.addEventListener('pointerlockerror', gate.failed)
   parts.canvas.addEventListener('mousedown', (event) => {
     if (!active || coarse()) return
     if (hud.craftOpen()) {
@@ -1228,11 +1233,11 @@ export function attachSurvival(parts: SurvivalParts): Survival {
       toggleCraft()
       return
     }
-    if (document.pointerLockElement === parts.canvas) {
+    if (gate.mode() === 'captured' && document.pointerLockElement === parts.canvas) {
       press(event.button)
       return
     }
-    if (mouse === 'refused') {
+    if (gate.mode() === 'refused') {
       down = { x: event.clientX, y: event.clientY, button: event.button, dragged: false }
       return
     }
@@ -1248,12 +1253,12 @@ export function attachSurvival(parts: SurvivalParts): Survival {
     if (active) event.preventDefault()
   })
   document.addEventListener('mousemove', (event) => {
-    if (!active || body === undefined) return
-    if (document.pointerLockElement === parts.canvas) {
+    if (!active || body === undefined || hud.craftOpen()) return
+    if (gate.mode() === 'captured' && document.pointerLockElement === parts.canvas) {
       body = look(body, -event.movementX * 0.0024, -event.movementY * 0.0024)
       return
     }
-    if (mouse !== 'refused' || down === undefined) return
+    if (gate.mode() !== 'refused' || down === undefined) return
     if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > CLICK_SLOP) down.dragged = true
     if (down.dragged) body = look(body, -event.movementX * 0.004, -event.movementY * 0.004)
   })

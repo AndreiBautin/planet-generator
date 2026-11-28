@@ -92,7 +92,18 @@ export function attachSurvivalHud(handlers: HudHandlers): SurvivalHud {
   })
   root?.addEventListener('click', (event) => {
     const button = event.target instanceof Element ? event.target.closest('button') : null
-    if (button instanceof HTMLButtonElement) button.blur()
+    // Craft's recipes keep focus, so the keyboard can go on choosing them.
+    if (button instanceof HTMLButtonElement && button.closest('#sv-craft') === null) button.blur()
+  })
+  // In Craft, the arrows move between recipes; Enter and Space press one natively.
+  craft?.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+    const buttons = [...craft.querySelectorAll('button')].filter((b) => !b.disabled)
+    if (buttons.length === 0) return
+    event.preventDefault()
+    const at = buttons.indexOf(document.activeElement as HTMLButtonElement)
+    const step = event.key === 'ArrowDown' ? 1 : -1
+    buttons[(at + step + buttons.length) % buttons.length]?.focus()
   })
   const help = el('sv-help')
   el('sv-craft-button')?.addEventListener('click', handlers.onToggleCraft)
@@ -185,7 +196,10 @@ export function attachSurvivalHud(handlers: HudHandlers): SurvivalHud {
       open = show
       if (craft === null) return
       craft.hidden = !show
-      if (!show) return
+      if (!show) {
+        if (craft.contains(document.activeElement)) (document.activeElement as HTMLElement).blur()
+        return
+      }
       const title = document.createElement('strong')
       title.textContent = 'Craft (Tab to close)'
       craft.replaceChildren(
@@ -205,6 +219,7 @@ export function attachSurvivalHud(handlers: HudHandlers): SurvivalHud {
           return button
         }),
       )
+      craft.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
     },
     craftOpen: () => open,
     dead: (on) => {
