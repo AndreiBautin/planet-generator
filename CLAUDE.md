@@ -255,6 +255,12 @@ decision, in the commit message.
 
 ## Flight, controls and the page
 
+- **Desktop flight is a sustained mouse stick**: `controls.ts` reports the
+  normalised canvas position without a press; `glide.advance` follows a bounded
+  rate, never repeated additive `steer` calls. `rig.ts` clears it for holds,
+  tours, walking, camera changes and visible UI. Touch keeps drag steering.
+  **Land** means descend into walking; **Escape** keeps the orbit return.
+
 - **A finger is a stick, not a hand on the camera** (`steer`/`advance` in
   glide.ts): a rate of turn and a pitch the nose follows, banking into
   turns; a drag the height of the screen is about half a turn. Pitch is

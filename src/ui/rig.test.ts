@@ -4,6 +4,7 @@ import { fixedClock } from '@/app/clock'
 import { SEA_RADIUS } from '@/render/water'
 
 import { createRig } from './rig'
+import type { Vec3 } from './glide'
 
 /** Fly the rig for `seconds`, a frame at a time; the eye's distance from the centre at each frame. */
 function flyFor(
@@ -258,5 +259,81 @@ describe('mouse flight', () => {
     rig.gestures.point?.({ x: 1, y: -1 })
     flyFor(rig, clock, 1)
     expect(rig.view().surface).toEqual(view)
+  })
+
+  it('freezes the actual banked eye during arrival latency, then eases into walking', () => {
+    const { rig, clock } = start()
+    rig.gestures.point?.({ x: 1, y: 0 })
+    flyFor(rig, clock, 0.5)
+    const before = rig.view().surface
+    expect(before).toBeDefined()
+    rig.hold('landing')
+    rig.gestures.drag(500, 200, 0.1, 1000)
+    rig.gestures.wheel(300)
+    rig.nudge(0.5, 0.5)
+    rig.tour(true)
+    flyFor(rig, clock, 8)
+    expect(rig.view().surface).toEqual(before)
+    const target = {
+      eye: before?.eye ?? ([0, 0, 1] as const),
+      look: before?.look ?? ([1, 0, 1] as const),
+      up: [0, 0, 1] as const,
+      rush: 0,
+    }
+    rig.walk(() => target)
+    expect(rig.view().surface).toEqual(before)
+    clock.advance(300)
+    const middle = rig.view().surface
+    expect(middle?.up).not.toEqual(before?.up)
+    expect(middle?.up).not.toEqual(target.up)
+    clock.advance(300)
+    expect(rig.view().surface).toEqual(target)
+  })
+
+  it('resumes or returns to orbit after a pending landing is cancelled', () => {
+    const { rig, clock } = start()
+    rig.hold('landing')
+    const before = rig.viewpoint()?.position
+    flyFor(rig, clock, 8)
+    expect(rig.viewpoint()?.position).toEqual(before)
+    rig.hold(undefined)
+    flyFor(rig, clock, 0.5)
+    expect(rig.viewpoint()?.position).not.toEqual(before)
+    rig.hold('landing')
+    rig.land(() => ({ yaw: 0, pitch: 0 }))
+    flyFor(rig, clock, 3)
+    expect(rig.view().blend).toBe(0)
+  })
+
+  it('blends view rays equally despite walking look targets being 10000 times nearer', () => {
+    const { rig, clock } = start()
+    rig.hold('landing')
+    const before = rig.view().surface
+    if (before === undefined) throw new Error('expected glide')
+    const a: Vec3 = [
+      before.look[0] - before.eye[0],
+      before.look[1] - before.eye[1],
+      before.look[2] - before.eye[2],
+    ]
+    const size = Math.hypot(...a)
+    const ray: Vec3 = [a[0] / size, a[1] / size, a[2] / size]
+    // A perpendicular view at the real walking scale.
+    const side: Vec3 = [-ray[2], 0, ray[0]]
+    const n = Math.hypot(...side)
+    const target = {
+      ...before,
+      look: [
+        before.eye[0] + (side[0] / n) * 1e-4,
+        before.eye[1] + (side[1] / n) * 1e-4,
+        before.eye[2] + (side[2] / n) * 1e-4,
+      ] as Vec3,
+    }
+    rig.walk(() => target)
+    clock.advance(300)
+    const middle = rig.view().surface
+    if (middle === undefined) throw new Error('expected foot view')
+    const d = middle.look.map((v, i) => v - (middle.eye[i] ?? 0))
+    const cosine = d.reduce((sum, v, i) => sum + v * (ray[i] ?? 0), 0) / Math.hypot(...d)
+    expect(cosine).toBeCloseTo(Math.SQRT1_2, 6)
   })
 })

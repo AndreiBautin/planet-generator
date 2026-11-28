@@ -339,6 +339,7 @@ const postcard = attachPostcard({
 
 function openPostcard(): void {
   if (postcard.isOpen()) return
+  survival.cancelDrop()
   rig.hold('frame')
   scene.hold(true)
   const height = rig.height()
@@ -364,6 +365,7 @@ function closePostcard(): void {
 
 /** Let go of anything holding the view: a postcard being made, or one opened from a link. */
 function letGo(): void {
+  survival.cancelDrop()
   closePostcard()
   rig.hold(undefined)
   scene.hold(false)
@@ -513,6 +515,7 @@ const atlasPanel = attachAtlas({
   },
 })
 document.getElementById('atlas-button')?.addEventListener('click', () => {
+  survival.cancelDrop()
   atlasPanel.show(atlas, seed)
 })
 
@@ -534,6 +537,7 @@ const mapPanel = attachMap({
 })
 const openMap = (): void => {
   if (journeying || postcard.isOpen() || rig.touring()) return
+  survival.cancelDrop()
   const key = `${seed}|${JSON.stringify(dials)}`
   if (drawnMap?.key !== key) {
     drawnMap = { key, map: builder.map(seed, dials, MAP_WIDTH) }
@@ -656,6 +660,7 @@ window.addEventListener('keydown', (event) => {
       rig.nudge(action.turn, action.climb)
       return
     case 'land':
+      survival.cancelDrop()
       rig.land(scene.orbitOver)
       hud.flying(false)
       return

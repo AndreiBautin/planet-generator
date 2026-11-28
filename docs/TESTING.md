@@ -489,3 +489,28 @@ Escape cursor release were retained. A sustained native mining/building run,
 every new procedural structure/creature in its final lighting, touch layout,
 and every tool-clipping angle remain unchecked. Pointer-relative drag automation
 did not reliably aim the camera; it is not claimed as successful playtesting.
+
+### Mouse flight and landing controls
+
+`ui/glide.test.ts` holds a normalised mouse stick across 30/144 Hz frames,
+checks the centre dead zone, bounded sustained rates, neutral recovery and
+non-finite input. `ui/rig.test.ts` checks automatic forward movement without
+grab/drag/keys, frame-time cancellation when UI opens, and postcard/tour/walking
+isolation. `ui/controls.test.ts` drives the event adapter with no mouse-down,
+touch, capture loss, blur, visibility and disposal. These are CPU/event-adapter
+tests, not a real browser's pointer-capture implementation.
+
+Native local Chrome showed automatic forward flight after Fly, the new Land
+route and hint, and terrain advancing without held keys or dragging. The
+supported Windows input API positions the pointer using a click, so a pure
+hover-only native gesture was not separately automated; event-adapter tests
+cover that path. Touch steering and physical mouse feel at every sensitivity
+remain user acceptance checks.
+
+The integrated local native check also used the actual Land dock button,
+observed the view descend to the snow terrain with Health 100 and Server ready,
+then pressed T and observed the on-foot HUD give way to the automatic glide.
+It did not simulate a delayed production network, touch landing, or native
+touchdown on every roof/water/terrain case. Rig tests hold a banked pose for an
+eight-second simulated request and check exact initial camera continuity,
+the 600 ms walking blend, failed/cancelled hold release and orbit return.

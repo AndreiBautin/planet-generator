@@ -27,11 +27,10 @@ save key while its terrain is still preparing.
 Walk is a controlled descent, not a fall (`ui/landing.ts`, pure, stepped by
 the frame's seconds).
 
-- **The handoff.** When the camp answers `arrive`, the eye on foot starts
-  where the glide's eye is at that moment: the glide's current position,
-  heading and pitch. The pitch includes the glide's look-down. It is not the
-  position from when Walk was pressed, so the view does not jump back along
-  the flight.
+- **The handoff.** A pending landing holds the glide's actual position, eye
+  height, heading and bank. When the camp answers `arrive`, walking starts
+  there, with the glide's view pitch. There is no drift during API latency
+  and no jump back along the flight.
 - **The descent.**
   - It goes straight down, with no walking, flying or drag, while the mouse
     can still look around.
@@ -57,9 +56,19 @@ the frame's seconds).
     and the descent.
   - Only one drop at a time is asked for. Its answer is ignored unless the
     same seed and dial set are still on screen and nothing else has started.
-  - A refused or unreachable `arrive` leaves the glide flying, as before.
+  - While arrival validates, a landing hold preserves the actual eye and bank
+    at the chosen anchor. It never drifts outside the accepted camp during
+    network latency. A refusal releases that hold and resumes flight.
+  - Navigation, postcard, map, atlas and Escape cancel pending arrival before
+    changing the camera; world changes also release the hold.
   - If the glide has ended before the answer comes, nothing lands and the
     player is told.
+
+The initial orbit-to-flight approach must finish before Land can start. At the
+walking handoff, `rig.ts` blends from the held glide pose for 600 ms, including
+bank and view direction, so the horizon does not snap level. Ordinary walking
+camera updates remain direct. Horizontal glide motion stops for landing; this
+is a controlled vertical descent rather than a full aerodynamic landing model.
 
 `ui/survival.ts` asks `ui/aim.ts` for the object under the crosshair. The saved
 work in the site's damage list feeds `ui/harvest-progress.ts`, so changing a tool

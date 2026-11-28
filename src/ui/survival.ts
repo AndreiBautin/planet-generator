@@ -36,7 +36,7 @@ import { SEA_RADIUS } from '@/render/water'
 import * as THREE from 'three'
 
 import { aim, placePiece, trunkRadius, type Near, type Target } from './aim'
-import type { Pose } from './glide'
+import { LOOK_DOWN, type Pose } from './glide'
 import type { Rig } from './rig'
 import { createApi, type Answer } from './survival-api'
 import { attachSurvivalHud, itemLabel } from './survival-hud'
@@ -88,6 +88,8 @@ export interface SurvivalParts {
 }
 
 export interface Survival {
+  /** Cancel a pending, not yet accepted descent before another camera action. */
+  readonly cancelDrop: () => void
   readonly camps: () => readonly CampChoice[]
   readonly returnToCamp: (id: number) => void
   /** From a glide: drop to the ground under it and walk. */
@@ -111,11 +113,6 @@ const TAKE_OFF_HEIGHT = 42
 /** Feet to eye, and the lowest sphere's radius: walk.ts's body. */
 const EYE_HEIGHT = 1.62
 const FOOT_RADIUS = 0.32
-/**
- * The glide looks this far under where its nose points (glide.ts, LOOK_DOWN):
- * the eye on foot starts looking where the glide's eye was.
- */
-const GLIDE_LOOK_DOWN = 0.22
 /** Landing in water: the feet this far under its surface, the eye above it. */
 const FLOAT_DEPTH = 1.3
 
@@ -1248,6 +1245,13 @@ export function attachSurvival(parts: SurvivalParts): Survival {
 
   // --- Coming and going -------------------------------------------------------------
 
+  const cancelDrop = (): void => {
+    if (dropping === undefined) return
+    dropping = undefined
+    api.reset()
+    rig.hold(undefined)
+  }
+
   const drop = (): void => {
     if (active || dropping !== undefined) return
     // A restored postcard can expose Walk before asynchronous scene warming
@@ -1255,6 +1259,10 @@ export function attachSurvival(parts: SurvivalParts): Survival {
     // walking rig, leaving a survival HUD over its fallback orbit camera.
     if (shownPlace !== place() || surface.seed() !== parts.planet().seed) {
       parts.tell('The world is still forming · walk when the terrain is ready')
+      return
+    }
+    if (rig.view().blend < 1) {
+      parts.tell('Approaching the surface · land when the glide settles')
       return
     }
     const at = rig.viewpoint()
@@ -1274,6 +1282,8 @@ export function attachSurvival(parts: SurvivalParts): Survival {
     }
     const asked = { seed: planet.seed, place: place() }
     dropping = asked
+    rig.hold('landing')
+    parts.tell('Landing · checking the ground below')
     // Still this drop, for this world on screen: a reset, a new world or a
     // second answer all make it stale.
     const current = (): boolean =>
@@ -1289,20 +1299,26 @@ export function attachSurvival(parts: SurvivalParts): Survival {
           if (!current()) return
           dropping = undefined
           if (answer === undefined) {
+            rig.hold(undefined)
             parts.tell('Server unreachable · cannot make camp yet')
             return
           }
           if (!answer.ok) {
+            rig.hold(undefined)
             parts.tell(answer.reason ?? 'Cannot camp here')
             return
           }
           const s = site()
-          if (s === undefined) return
+          if (s === undefined) {
+            rig.hold(undefined)
+            return
+          }
           // The glide's eye as it is now, not when Walk was pressed: the
           // view does not jump back along the flight while the camp answered.
           const spot = rig.viewpoint()
           const glideEye = rig.glideEye()
           if (spot === undefined || glideEye === undefined) {
+            rig.hold(undefined)
             parts.tell('The glide ended · walk again from low flight')
             return
           }
@@ -1329,7 +1345,7 @@ export function attachSurvival(parts: SurvivalParts): Survival {
           body = look(
             { ...restingBody(feet), yaw: Math.atan2(heading[0], heading[2]) },
             0,
-            spot.tilt - GLIDE_LOOK_DOWN,
+            spot.tilt - LOOK_DOWN,
           )
           const floor = floorUnder(feet[0], feet[2], feet[1])
           landing = startDescent(floor === undefined ? TAKE_OFF_HEIGHT : feet[1] - floor)
@@ -1352,6 +1368,7 @@ export function attachSurvival(parts: SurvivalParts): Survival {
         if (!current()) return
         if (answer === undefined) {
           dropping = undefined
+          rig.hold(undefined)
           parts.tell('Server unreachable · cannot make camp yet')
         } else begin()
       })
@@ -1592,12 +1609,14 @@ export function attachSurvival(parts: SurvivalParts): Survival {
   }, 4000)
 
   return {
+    cancelDrop,
     camps: () =>
       world === undefined || shownPlace !== place() || world.seed !== parts.planet().seed
         ? []
         : campChoices(world),
     returnToCamp: (id) => {
       if (active || world === undefined || shownPlace !== place()) return
+      cancelDrop()
       const saved = world.sites.find((s) => s.id === id)
       if (saved === undefined) {
         parts.tell('That saved camp is unavailable')
@@ -1619,6 +1638,7 @@ export function attachSurvival(parts: SurvivalParts): Survival {
     active: () => active,
     planetShown,
     standDown: () => {
+      cancelDrop()
       // Stop old-world work immediately, including a dial-only change on
       // the same seed. Its reply must never be saved under the new dial key.
       api.reset()

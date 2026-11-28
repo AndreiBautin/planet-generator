@@ -126,7 +126,7 @@ export interface Rig {
   readonly glideEye: () => number | undefined
 }
 
-type Hold = 'frame' | 'still'
+type Hold = 'frame' | 'still' | 'landing'
 
 interface CameraHeight {
   readonly kind: 'glide' | 'orbit'
@@ -172,6 +172,32 @@ const DEEP_ENOUGH = 0.0042
 
 const clamp = (value: number, low: number, high: number): number =>
   Math.min(high, Math.max(low, value))
+
+/** Look targets use different distances in flight and on foot: blend unit rays. */
+function blendLook(from: Pose, to: Pose, k: number): Vec3 {
+  const unit = (v: Vec3): Vec3 => {
+    const n = Math.hypot(...v) || 1
+    return [v[0] / n, v[1] / n, v[2] / n]
+  }
+  const ray = (p: Pose): Vec3 =>
+    unit([p.look[0] - p.eye[0], p.look[1] - p.eye[1], p.look[2] - p.eye[2]])
+  const a = ray(from)
+  const b = ray(to)
+  const dot = clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1)
+  let across: Vec3 = [b[0] - a[0] * dot, b[1] - a[1] * dot, b[2] - a[2] * dot]
+  if (Math.hypot(...across) < 1e-8) {
+    // Parallel rays need no turn; opposite rays need a stable half-circle.
+    if (dot > 0) return a
+    across = Math.abs(a[0]) < 0.9 ? [0, a[2], -a[1]] : [-a[2], 0, a[0]]
+  }
+  const side = unit(across)
+  const angle = Math.acos(dot) * k
+  return [
+    a[0] * Math.cos(angle) + side[0] * Math.sin(angle),
+    a[1] * Math.cos(angle) + side[1] * Math.sin(angle),
+    a[2] * Math.cos(angle) + side[2] * Math.sin(angle),
+  ]
+}
 
 export function createRig(
   clock: Clock,
@@ -242,11 +268,34 @@ export function createRig(
   }
 
   let foot: (() => Pose) | undefined
+  let footFrom: { readonly pose: Pose; readonly since: number } | undefined
   let pointer: { readonly x: number; readonly y: number } | undefined
   const view = (): CameraView => {
     if (foot !== undefined) {
       last = clock.now()
-      return { orbit, surface: foot(), blend: 1, onFoot: true }
+      let surface = foot()
+      if (footFrom !== undefined) {
+        const t = clamp((last - footFrom.since) / 600, 0, 1)
+        const k = t * t * (3 - 2 * t)
+        const mix = (a: Vec3, b: Vec3): Vec3 => [
+          a[0] + (b[0] - a[0]) * k,
+          a[1] + (b[1] - a[1]) * k,
+          a[2] + (b[2] - a[2]) * k,
+        ]
+        if (t <= 0) surface = footFrom.pose
+        else if (t >= 1) footFrom = undefined
+        else {
+          const eye = mix(footFrom.pose.eye, surface.eye)
+          const ray = blendLook(footFrom.pose, surface, k)
+          surface = {
+            eye,
+            look: [eye[0] + ray[0] * 1e-4, eye[1] + ray[1] * 1e-4, eye[2] + ray[2] * 1e-4],
+            up: mix(footFrom.pose.up, surface.up),
+            rush: footFrom.pose.rush * (1 - k),
+          }
+        }
+      }
+      return { orbit, surface, blend: 1, onFoot: true }
     }
     const now = clock.now()
     if (!mayPoint()) pointer = undefined
@@ -328,12 +377,12 @@ export function createRig(
       pointer = point
     },
     grab: () => {
-      if (foot !== undefined) return
+      if (foot !== undefined || held === 'landing') return
       takeOver()
       if (!steersGlide(flight)) orbit = grab(orbit)
     },
     drag: (dx, dy, seconds, height) => {
-      if (foot !== undefined) return
+      if (foot !== undefined || held === 'landing') return
       if (held === 'frame' && glide !== undefined) {
         // Composing, a drag turns the view where it stands and tilts it up or down.
         const h = Math.max(1, height)
@@ -346,12 +395,12 @@ export function createRig(
       } else orbit = drag(orbit, dx, dy, seconds, height)
     },
     release: (sinceMove) => {
-      if (foot !== undefined) return
+      if (foot !== undefined || held === 'landing') return
       if (!steersGlide(flight)) orbit = release(orbit, sinceMove)
     },
     // Height is not the tour's to choose, so a pinch changes it without taking over.
     pinch: (factor) => {
-      if (foot !== undefined) return
+      if (foot !== undefined || held === 'landing') return
       if (held === 'frame' && glide !== undefined) {
         glide = stillGlide(pinchGlide(glide, factor), groundNow(), undefined, glide.pitch)
         return
@@ -363,7 +412,7 @@ export function createRig(
       }
     },
     wheel: (deltaY) => {
-      if (foot !== undefined) return
+      if (foot !== undefined || held === 'landing') return
       if (held === 'frame' && glide !== undefined) {
         const nearer = pinchGlide(glide, Math.exp(-deltaY * 0.0015))
         glide = stillGlide(nearer, groundNow(), undefined, glide.pitch)
@@ -389,6 +438,7 @@ export function createRig(
     },
     land: (over) => {
       pointer = undefined
+      if (held === 'landing') held = undefined
       setTouring(false)
       comeUp(false)
       rising = undefined
@@ -402,6 +452,7 @@ export function createRig(
       flight = rise(flight, clock.now())
     },
     submerge: (floor) => {
+      if (held === 'landing') return false
       if (floor === undefined) {
         comeUp(false)
         return true
@@ -422,6 +473,8 @@ export function createRig(
     },
     cut: () => {
       pointer = undefined
+      footFrom = undefined
+      if (held === 'landing') held = undefined
       foot = undefined
       comeUp(false)
       rising = undefined
@@ -431,11 +484,13 @@ export function createRig(
     },
     flying: () => steersGlide(flight),
     nudge: (turn, climb) => {
+      if (held === 'landing') return
       pointer = undefined
       takeOver()
       if (glide !== undefined && steersGlide(flight)) glide = steer(glide, turn, climb, 1)
     },
     tour: (on, stops) => {
+      if (held === 'landing') return
       pointer = undefined
       guide = on && stops !== undefined && stops.length > 0 ? startGuide(stops) : undefined
       setTouring(on && glide !== undefined)
@@ -450,8 +505,12 @@ export function createRig(
     hold: (mode) => {
       pointer = undefined
       held = mode
+      last = clock.now()
       if (mode === undefined) return
       setTouring(false)
+      // Pending arrival must preserve the actual eye/bank, not snap to a
+      // postcard's ideal ground-relative altitude while the API answers.
+      if (mode === 'landing') return
       // A dive or a rise is finished at once: a picture is of a place, not
       // of the way between two.
       const now = clock.now()
@@ -489,6 +548,10 @@ export function createRig(
     },
     walk: (eye) => {
       pointer = undefined
+      footFrom =
+        eye !== undefined && glide !== undefined && held === 'landing'
+          ? { pose: poseOf(glide), since: clock.now() }
+          : undefined
       foot = eye
       if (eye === undefined) return
       setTouring(false)
@@ -501,6 +564,7 @@ export function createRig(
     walking: () => foot !== undefined,
     takeOff: (from) => {
       pointer = undefined
+      footFrom = undefined
       foot = undefined
       rising = undefined
       const floor = groundNow()(from.position)

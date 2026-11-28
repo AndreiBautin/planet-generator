@@ -55,7 +55,7 @@ const LOOK_AHEAD_SECONDS = 1.6
 /** How quickly the eye settles onto its height: by e every 1/RATE seconds. */
 const SETTLE_RATE = 2.6
 /** The eye looks this far below the horizon, in radians, when level. */
-const LOOK_DOWN = 0.22
+export const LOOK_DOWN = 0.22
 /**
  * A drag the full height of the screen adds this much turn rate, in radians
  * a second: with the decay below, about half a turn. It was a quarter, and
