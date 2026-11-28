@@ -16,8 +16,8 @@ pnpm verify    # typecheck + lint + knip + format:check + tests with coverage + 
 
 Use `pnpm typecheck` (`tsc -b`), never `tsc --noEmit` against the root
 config: it is a solution file of references, and `--noEmit` against it
-checks nothing. The pre-push hook runs `pnpm verify` and `pnpm audit
---prod`; CI runs the same, and refuses a lockfile entry outside the npm
+checks nothing. The pre-push hook runs `pnpm verify` and full `pnpm audit`;
+CI runs the same, and refuses a lockfile entry outside the npm
 registry. Coverage has floors (`vitest.config.ts`): lower one only as a
 decision, in the commit message.
 

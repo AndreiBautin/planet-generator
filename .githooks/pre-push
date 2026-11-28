@@ -22,6 +22,6 @@ if ! pnpm deploy:prepare; then
   exit 1
 fi
 
-pnpm audit --prod
+pnpm audit
 
 printf '\n[pre-push] All checks passed. Pushing.\n\n'

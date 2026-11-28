@@ -32,9 +32,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # The same one command as the pre-push hook, so the two cannot disagree.
       - run: pnpm verify
-      # What ships to the browser is three.js alone; a known hole in it
-      # fails the build. Dev tools never reach a user, so are not audited here.
-      - run: pnpm audit --prod
+      # The developer's Windows preview uses this toolchain too. Cover the
+      # full lockfile, rather than hiding development-tool advisories.
+      - run: pnpm audit
       # Every package comes from the registry with an integrity hash. A git
       # or tarball resolution skips the registry's checks and can change
       # under the same lockfile; refuse one rather than notice it later.

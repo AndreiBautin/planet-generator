@@ -54,7 +54,14 @@ seed link from leaking to any page reached from it.
 
 ## Supply chain
 
-One runtime dependency, three.js. CI runs `pnpm audit --prod`; a full `pnpm audit` is also clean. Dev-only Vite 8.3.0–8.3.2 is overridden to `>=8.3.3`, and minimatch `>=7 <11.0.1` to `>=11.0.1`; minimatch 3.x is left as its parents asked. Dependabot
+One runtime dependency, three.js. CI and pre-push run full `pnpm audit`, including
+the Windows development toolchain. Vite has a minimum of 8.3.3 and is locked to
+8.4.0. The scoped override in `pnpm-workspace.yaml` replaces affected minimatch
+`>=7 <11.0.1` with patched 11.x (locked to 11.0.9); it leaves unaffected older
+major versions alone and cannot select an unreviewed future major. These address
+[the Windows editor-launch advisory](https://github.com/advisories/GHSA-587h-7wmj-h5pm)
+and [glob amplification](https://github.com/advisories/GHSA-g3hv-75wg-m249).
+Dependabot
 proposes npm and Actions updates weekly; every action is pinned to a commit;
 checkout keeps no token; CI refuses a lockfile entry that is not a registry package with a sha512 integrity hash, and the pre-push hook runs the same audit. The deploy needs `pages: write` and `id-token:
 write` and nothing else.
