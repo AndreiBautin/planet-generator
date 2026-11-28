@@ -232,6 +232,14 @@ creatures, fires, ice and carved chunks under the scene's `camp` group (it
 turns with the planet), in weathered materials so nothing is sunlit past the
 terminator. No light is added: fire is emissive and bloomed.
 
+The survival polish follows that same path. `game/build.ts` is shared by the
+server build command and the client's placement preview; it does not invent a
+second set of resource or clearance rules. `ui/harvest-progress.ts` reads saved
+work, while `ui/survival-hold.ts` spaces held mining without queued requests.
+`render/survival-feedback.ts` keeps bounded reusable held-tool and impact meshes
+in the camp frame. See [interaction details](SURVIVAL-INTERACTION.md),
+[survival UI](SURVIVAL-UI.md), and [camp models](SURVIVAL-VISUALS.md).
+
 Time: about once a second the page sends `simulate` with the seconds since the
 last batch (at most 12), the seconds flown, the sun's height over the camp,
 the rain, and the trees standing near any fire. The server steps a quarter

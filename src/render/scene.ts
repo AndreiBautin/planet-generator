@@ -190,6 +190,8 @@ export interface Scene {
  * with the planet (its turn and birth scale), for whatever a camp draws.
  */
 export interface Surface {
+  /** Compile a camp addition for the actual frame target and existing lights. */
+  readonly prepare: (object: THREE.Object3D) => Promise<void>
   /** The ground as drawn under a direction (Terrain.drawnGround). */
   readonly groundAt: (
     direction: Vec3,
@@ -1555,6 +1557,7 @@ export function startScene(
     profile: () => profiler?.take() ?? {},
     sunInPlanet: () => inPlanetFrame(sunDirection, lastTurn, 1),
     surface: {
+      prepare: compileHeld,
       groundAt: (direction) => shown?.terrain.drawnGround(direction),
       waterAt: (direction) => shown?.terrain.drawnWater(direction),
       treesNear: (direction, reach) => shown?.terrain.treesNear(direction, reach) ?? [],

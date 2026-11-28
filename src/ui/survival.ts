@@ -1,4 +1,5 @@
 import type { Command, TreeRef } from '@/game/act'
+import { buildReason } from '@/game/build'
 import type { Clock } from '@/app/clock'
 import {
   chunkName,
@@ -20,7 +21,7 @@ import {
   type Frame,
   type V3,
 } from '@/game/frame'
-import { BUILDABLE, PIECE_SPECS, type Item } from '@/game/items'
+import { BUILDABLE, PIECE_SPECS, toolPower, type Item } from '@/game/items'
 import { CREATURES, propsOf, type Prop } from '@/game/layout'
 import { flightDrain, levelOf, strengthOf, ENERGY_REGEN, POWERS } from '@/game/powers'
 import { boxDistance } from '@/game/shape'
@@ -28,6 +29,7 @@ import { LIMITS, toolsOf, type Site, type World } from '@/game/world'
 import type { Planet } from '@/generation/planet'
 import type { Surface } from '@/render/scene'
 import { CampView } from '@/render/survival/camp-view'
+import { SurvivalFeedback, type HeldLook } from '@/render/survival-feedback'
 import { setCuts } from '@/render/survival/cut'
 import { SEA_RADIUS } from '@/render/water'
 
@@ -40,6 +42,9 @@ import { createApi, type Answer } from './survival-api'
 import { attachSurvivalHud, itemLabel } from './survival-hud'
 import { loadWorld, placeKey, saveWorld } from './survival-store'
 import { waterColumn } from './survival-water'
+import { harvestProgress, hitPercent } from './harvest-progress'
+import { createHeldHarvest } from './survival-hold'
+import { campChoices, type CampChoice } from './camp-navigation'
 import { attachKeys, CLICK_SLOP, createCaptureGate, slotOf } from './survival-input'
 import {
   eyeOf,
@@ -82,6 +87,8 @@ export interface SurvivalParts {
 }
 
 export interface Survival {
+  readonly camps: () => readonly CampChoice[]
+  readonly returnToCamp: (id: number) => void
   /** From a glide: drop to the ground under it and walk. */
   readonly drop: () => void
   /** Into a glide from where the survivor stands. */
@@ -133,12 +140,25 @@ export function attachSurvival(parts: SurvivalParts): Survival {
   const chunks = new Map<string, { key: ChunkKey; samples: Float32Array; edits: number }>()
   const ground = new Map<number, number>()
   const view = new CampView()
+  const feedback = new SurvivalFeedback()
+  feedback.root.visible = false
+  void surface.prepare(feedback.root)
+  view.root.add(feedback.root)
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  const heldHarvest = createHeldHarvest()
   surface.camp.add(view.root)
   view.root.visible = false
 
   const hud = attachSurvivalHud({
     onSlot: (index) => {
       choose(SLOTS[index] ?? 'hand')
+    },
+    onBuild: (index: number) => {
+      if (!Number.isInteger(index) || index < 0 || index >= BUILDABLE.length) return
+      buildKind = index
+      slot = 'build'
+      held = undefined
+      hudNow()
     },
     onCraft: (makes) => {
       send({ kind: 'craft', makes })
@@ -351,7 +371,7 @@ export function attachSurvival(parts: SurvivalParts): Survival {
   // --- The server's answers --------------------------------------------------
 
   const adopt = (answer: Answer): void => {
-    if (answer.world.seed !== parts.planet().seed) return
+    if (answer.world.seed !== parts.planet().seed || shownPlace !== place()) return
     const before = world
     world = answer.world
     if (!saveWorld(world, place()))
@@ -460,7 +480,7 @@ export function attachSurvival(parts: SurvivalParts): Survival {
         parts.tell('Filled')
         return
       case 'hit':
-        parts.tell(`Working · ${String(Math.round(Number(b ?? 0) * 100))}%`)
+        parts.tell(`Working · ${String(hitPercent(event))}%`)
         return
       default:
         return
@@ -486,14 +506,35 @@ export function attachSurvival(parts: SurvivalParts): Survival {
       return
     }
     pending += 1
+    const impact = target?.hit
+    const seed = world.seed
+    const physical = [
+      'harvest-tree',
+      'harvest-prop',
+      'attack',
+      'dig',
+      'fill',
+      'build',
+      'fire',
+      'ice',
+      'tk-move',
+      'tk-shove',
+    ].includes(command.kind)
+    if (physical) feedback.attempt()
     const at = (): V3 => body?.at ?? [0, 0, 0]
     void api.act(at, command).then((answer) => {
       pending -= 1
       if (answer === undefined) {
+        heldHarvest.stop()
         parts.tell('Server unreachable · try again')
         return
       }
-      if (!answer.ok && answer.reason !== undefined) parts.tell(answer.reason)
+      if (!answer.ok) {
+        heldHarvest.stop()
+        if (answer.reason !== undefined) parts.tell(answer.reason)
+      }
+      if (physical && answer.ok && impact !== undefined && world?.seed === seed && active)
+        feedback.confirm(impact)
     })
   }
 
@@ -712,8 +753,39 @@ export function attachSurvival(parts: SurvivalParts): Survival {
     const eye = eyeOf(body)
     const dir = facing(body)
     target = aim(eye, dir, reachFor(), near(), field)
+    if (
+      heldHarvest.next(
+        now,
+        harvestKey(),
+        !dead && !hud.craftOpen() && !document.hidden && gate.mode() === 'captured',
+        pending > 0,
+      )
+    )
+      primary()
     ghost()
-    view.animate(seconds, now / 1000, groundY)
+    const tools = world === undefined ? new Set<Item>() : toolsOf(world)
+    const heldLook: HeldLook =
+      slot === 'hand'
+        ? target?.kind === 'prop' &&
+          target.prop === 'boulder' &&
+          (tools.has('pick') || tools.has('sharp-pick'))
+          ? 'pick'
+          : tools.has('axe') || tools.has('sharp-axe')
+            ? 'axe'
+            : 'hand'
+        : slot
+    feedback.root.visible = !dead && !hud.craftOpen()
+    feedback.update(
+      eye,
+      dir,
+      heldLook,
+      target?.hit,
+      seconds,
+      now / 1000,
+      Math.hypot(body.velocity[0], body.velocity[2]),
+      reducedMotion.matches,
+    )
+    view.animate(seconds, now / 1000, groundY, reducedMotion.matches)
     simulate()
     if (now - hudAt > 120) {
       hudAt = now
@@ -746,8 +818,16 @@ export function attachSurvival(parts: SurvivalParts): Survival {
         : [eye[0] + dir[0] * 5, eye[1] + dir[1] * 5, eye[2] + dir[2] * 5]
     const ground = (x: number, z: number): number => groundY(x, z) ?? point[1]
     if (slot === 'build') {
+      if (target === undefined || groundY(point[0], point[2]) === undefined) return undefined
       const kind = BUILDABLE[buildKind % BUILDABLE.length] ?? 'floor'
-      const placed = placePiece(kind, point, body.yaw + buildTurn, s?.pieces ?? [], ground)
+      const placed = placePiece(
+        kind,
+        point,
+        body.yaw + buildTurn,
+        s?.pieces ?? [],
+        ground,
+        buildTurn,
+      )
       return { kind, ...placed }
     }
     if (slot === 'ice') {
@@ -755,13 +835,16 @@ export function attachSurvival(parts: SurvivalParts): Survival {
       return {
         kind: 'ice',
         at: [point[0], point[1] - PIECE_SPECS.ice.size[1] + 0.02, point[2]],
-        yaw: Math.round(body.yaw / (Math.PI / 2)) * (Math.PI / 2),
+        yaw:
+          Math.round(Math.atan2(Math.sin(body.yaw), Math.cos(body.yaw)) / (Math.PI / 2)) *
+          (Math.PI / 2),
       }
     }
     return undefined
   }
 
   const ghost = (): void => {
+    feedback.build()
     if (slot === 'tk' && held !== undefined && body !== undefined) {
       const s = site()
       const piece = held.target === 'piece' ? s?.pieces.find((p) => p.id === held?.id) : undefined
@@ -770,7 +853,18 @@ export function attachSurvival(parts: SurvivalParts): Survival {
       return
     }
     const place = placement()
-    view.showGhost(place?.kind, place?.at, place?.yaw)
+    if (slot === 'build' && place !== undefined && world !== undefined && body !== undefined) {
+      const reason = buildReason(world, body.at, {
+        piece: place.kind,
+        at: place.at,
+        yaw: place.yaw,
+      })
+      feedback.build(place.kind, place.at, place.yaw, reason === undefined)
+      view.showGhost(undefined)
+    } else {
+      feedback.build()
+      view.showGhost(place?.kind, place?.at, place?.yaw)
+    }
   }
 
   const tkSpot = (): V3 | undefined => {
@@ -784,6 +878,23 @@ export function attachSurvival(parts: SurvivalParts): Survival {
 
   // --- What a click does ---------------------------------------------------------
 
+  const harvestKey = (): string | undefined => {
+    if (slot !== 'hand' || world === undefined) return undefined
+    if (target?.kind === 'tree') return target.id
+    const tools = toolsOf(world)
+    return target?.kind === 'prop' &&
+      target.prop === 'boulder' &&
+      (tools.has('pick') || tools.has('sharp-pick'))
+      ? target.id
+      : undefined
+  }
+
+  const workProgress = (id: string, needed: number): string => {
+    const work = site()?.damage.find(([key]) => key === id)?.[1] ?? 0
+    const tools = world === undefined ? new Set<Item>() : toolsOf(world)
+    return harvestProgress(work, needed, toolPower(tools, id.startsWith('t:') ? 'tree' : 'rock'))
+  }
+
   const describe = (): string => {
     if (world === undefined) return ''
     if (world.player.dead) return ''
@@ -793,7 +904,19 @@ export function attachSurvival(parts: SurvivalParts): Survival {
       const cost = Object.entries(PIECE_SPECS[kind].cost)
         .map(([item, n]) => `${String(n)} ${itemLabel(item as Item)}`)
         .join(', ')
-      return `${PIECE_SPECS[kind].label} (${cost}) · click to build · R next piece · right-click take down`
+      const plan = placement()
+      const reason =
+        plan === undefined || body === undefined
+          ? 'Aim at a building site'
+          : buildReason(world, body.at, { piece: kind, at: plan.at, yaw: plan.yaw })
+      const missing = Object.entries(PIECE_SPECS[kind].cost)
+        .filter(([item, n]) => (world?.inventory[item as Item] ?? 0) < n)
+        .map(
+          ([item, n]) =>
+            `${String(n - (world?.inventory[item as Item] ?? 0))} ${itemLabel(item as Item)}`,
+        )
+        .join(', ')
+      return `${PIECE_SPECS[kind].label} · ${reason === 'Not enough' ? `Need ${missing}` : (reason ?? `Click to place · ${cost}`)} · R rotate · 2 / scroll choose`
     }
     if (slot === 'dig')
       return target?.kind === 'ground'
@@ -808,15 +931,17 @@ export function attachSurvival(parts: SurvivalParts): Survival {
     if (target === undefined) return ''
     switch (target.kind) {
       case 'tree':
-        return `Tree · click to fell${tools.has('sharp-axe') ? ' (keen axe)' : tools.has('axe') ? ' (axe)' : ' (by hand: slow)'}`
-      case 'prop':
+        return `Tree · ${workProgress(target.id, 4 * Math.min(3, Math.max(0.1, target.size)))} · click to fell${tools.has('sharp-axe') ? ' (keen axe)' : tools.has('axe') ? ' (axe)' : ' (by hand: slow)'}`
+      case 'prop': {
+        const id = target.id
         return target.prop === 'bush'
           ? 'Bush · click to pick fibre and berries'
           : target.prop === 'pebble'
             ? 'Stone · click to take'
             : tools.has('pick') || tools.has('sharp-pick')
-              ? 'Boulder · click to break'
+              ? `Boulder · ${workProgress(id, 5 * (props.find((p) => p.id === id)?.size ?? 1))} · click to break`
               : 'Boulder · needs a pick'
+      }
       case 'drop':
         return 'Click or E to pick up'
       case 'bag':
@@ -845,6 +970,15 @@ export function attachSurvival(parts: SurvivalParts): Survival {
       case 'build': {
         const place = placement()
         if (place === undefined || place.kind === 'ice') return
+        const reason = buildReason(world, body.at, {
+          piece: place.kind,
+          at: place.at,
+          yaw: place.yaw,
+        })
+        if (reason !== undefined) {
+          parts.tell(reason === 'Not enough' ? 'Gather the materials shown in Build' : reason)
+          return
+        }
         send({ kind: 'build', piece: place.kind, at: place.at, yaw: place.yaw })
         return
       }
@@ -965,13 +1099,15 @@ export function attachSurvival(parts: SurvivalParts): Survival {
   }
 
   const choose = (next: Slot): void => {
-    if (slot === next && next === 'build') buildKind += 1
+    heldHarvest.stop()
+    if (slot === 'build' && next === 'build') buildKind += 1
     slot = next
     held = undefined
     hudNow()
   }
 
   const toggleCraft = (): void => {
+    heldHarvest.stop()
     const open = !hud.craftOpen()
     hud.craft(world, open)
     // Either way, nothing pressed before or inside the panel stays held;
@@ -1022,6 +1158,7 @@ export function attachSurvival(parts: SurvivalParts): Survival {
       })),
     )
     hud.pack(world)
+    hud.build?.(world, buildKind % BUILDABLE.length, slot === 'build')
     hud.goals(world)
     const sun = sunHeight()
     const detail = [
@@ -1041,6 +1178,13 @@ export function attachSurvival(parts: SurvivalParts): Survival {
 
   const drop = (): void => {
     if (active) return
+    // A restored postcard can expose Walk before asynchronous scene warming
+    // finishes. Entering then let planetShown clear the body underneath the
+    // walking rig, leaving a survival HUD over its fallback orbit camera.
+    if (shownPlace !== place() || surface.seed() !== parts.planet().seed) {
+      parts.tell('The world is still forming · walk when the terrain is ready')
+      return
+    }
     const at = rig.viewpoint()
     const eye = rig.glideEye()
     if (at === undefined || eye === undefined) {
@@ -1137,6 +1281,9 @@ export function attachSurvival(parts: SurvivalParts): Survival {
 
   /** Off the survivor's screen, whatever the camera does next. */
   const stand = (): void => {
+    heldHarvest.stop()
+    feedback.root.visible = false
+    feedback.build()
     rising = false
     active = false
     held = undefined
@@ -1183,8 +1330,7 @@ export function attachSurvival(parts: SurvivalParts): Survival {
     if (chosen !== undefined) choose(SLOTS[chosen] ?? 'hand')
     else if (name === 'KeyF') toggleFly()
     else if (name === 'KeyR') {
-      if (slot === 'build') buildKind += 1
-      else buildTurn += Math.PI / 2
+      buildTurn += Math.PI / 2
     } else if (name === 'KeyE') {
       if (target !== undefined) use(target)
     } else if (name === 'KeyQ') eat()
@@ -1202,6 +1348,7 @@ export function attachSurvival(parts: SurvivalParts): Survival {
   )
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) return
+    heldHarvest.stop()
     keyboard.clear()
     down = undefined
     gate.revoke()
@@ -1215,6 +1362,7 @@ export function attachSurvival(parts: SurvivalParts): Survival {
    */
   let down: { x: number; y: number; button: number; dragged: boolean } | undefined
   window.addEventListener('blur', () => {
+    heldHarvest.stop()
     down = undefined
   })
   const coarse = (): boolean => window.matchMedia('(pointer: coarse)').matches
@@ -1248,6 +1396,8 @@ export function attachSurvival(parts: SurvivalParts): Survival {
     }
     if (gate.mode() === 'captured' && document.pointerLockElement === parts.canvas) {
       press(event.button)
+      const key = harvestKey()
+      if (event.button === 0 && key !== undefined) heldHarvest.start(clock.now(), key)
       return
     }
     if (gate.mode() === 'refused') {
@@ -1257,6 +1407,7 @@ export function attachSurvival(parts: SurvivalParts): Survival {
     capture()
   })
   window.addEventListener('mouseup', (event) => {
+    heldHarvest.stop()
     const was = down
     down = undefined
     if (
@@ -1336,11 +1487,37 @@ export function attachSurvival(parts: SurvivalParts): Survival {
   }, 4000)
 
   return {
+    camps: () =>
+      world === undefined || shownPlace !== place() || world.seed !== parts.planet().seed
+        ? []
+        : campChoices(world),
+    returnToCamp: (id) => {
+      if (active || world === undefined || shownPlace !== place()) return
+      const saved = world.sites.find((s) => s.id === id)
+      if (saved === undefined) {
+        parts.tell('That saved camp is unavailable')
+        return
+      }
+      const savedFrame = frameAt(saved.anchor)
+      rig.place({
+        kind: 'glide',
+        position: saved.anchor,
+        heading: savedFrame.east,
+        altitude: 0.003,
+        tilt: -0.12,
+      })
+      rig.hold('still')
+      drop()
+    },
     drop,
     takeOff,
     active: () => active,
     planetShown,
     standDown: () => {
+      // Stop old-world work immediately, including a dial-only change on
+      // the same seed. Its reply must never be saved under the new dial key.
+      api.reset()
+      heldHarvest.stop()
       if (!active) return
       // The ground is going: straight into the glide, no climb.
       if (rig.walking()) handOver()

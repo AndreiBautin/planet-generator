@@ -175,8 +175,12 @@ export function placePiece(
   yaw: number,
   pieces: readonly Piece[],
   groundY: (x: number, z: number) => number,
+  rotation = 0,
 ): Placement {
-  const quarter = Math.round(yaw / (Math.PI / 2)) * (Math.PI / 2)
+  const snap = (angle: number): number =>
+    (((Math.round(angle / (Math.PI / 2)) % 4) + 4) % 4) * (Math.PI / 2)
+  const quarter = snap(yaw)
+  const turn = snap(rotation)
   if (kind === 'campfire' || kind === 'bed' || kind === 'ice') {
     return { at: [point[0], groundY(point[0], point[2]), point[2]], yaw: quarter }
   }
@@ -197,7 +201,7 @@ export function placePiece(
   if (kind === 'floor') {
     const below = floorAt(cx, cz)
     const base = below === undefined ? cornersHigh - 0.05 : below.at[1] + 3.2
-    return { at: [cx, Math.round(base * 20) / 20, cz], yaw: 0 }
+    return { at: [cx, Math.round(base * 20) / 20, cz], yaw: turn }
   }
   if (kind === 'roof') {
     const walls = pieces.filter(
@@ -209,18 +213,22 @@ export function placePiece(
       walls.length > 0
         ? Math.max(...walls.map((w) => w.at[1] + PIECE_SPECS[w.kind].size[1]))
         : cornersHigh + 3
-    return { at: [cx, top, cz], yaw: 0 }
+    return { at: [cx, top, cz], yaw: turn }
   }
   // A wall: the nearest of the cell's four edges.
   const dx = point[0] - cx
   const dz = point[2] - cz
   const alongX = Math.abs(dz) > Math.abs(dx)
-  const ex = alongX ? cx : cx + Math.sign(dx || 1) * half
-  const ez = alongX ? cz + Math.sign(dz || 1) * half : cz
+  const edgeX = alongX ? 0 : Math.sign(dx || 1) * half
+  const edgeZ = alongX ? Math.sign(dz || 1) * half : 0
+  // Rotate the selected EDGE as well as its wall: never leave a wall
+  // crossing a cell's middle when R turns it by a quarter.
+  const ex = cx + Math.cos(turn) * edgeX + Math.sin(turn) * edgeZ
+  const ez = cz - Math.sin(turn) * edgeX + Math.cos(turn) * edgeZ
   const floor = floorAt(cx, cz)
   const base =
     floor === undefined
       ? Math.min(groundY(ex, ez), cornersHigh) - 0.05
       : floor.at[1] + PIECE_SPECS.floor.size[1]
-  return { at: [ex, Math.round(base * 20) / 20, ez], yaw: alongX ? 0 : Math.PI / 2 }
+  return { at: [ex, Math.round(base * 20) / 20, ez], yaw: (alongX ? 0 : Math.PI / 2) + turn }
 }

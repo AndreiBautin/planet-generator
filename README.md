@@ -59,7 +59,8 @@ While flying, **Walk here** (the figure on the right) drops you onto the
 ground below. Bare-handed: strip bushes for fibre and berries, pick up
 stones, fell trees (slowly by hand), then craft an axe, pick and shovel
 (Tab). Build three-metre floors, walls and roofs, a campfire and a bed (2,
-R for the next piece); dig into the ground and fill it again (3);
+choose from the palette or press 2/scroll for the next piece, R to rotate);
+dig into the ground and fill it again (3);
 telekinesis, fire and ice (4 to 6) and flight (F) draw on one energy store
 and grow stronger and cheaper with use. Hunger is gentle; nights outside are
 cold; some creatures run, some guard their ground, a few hunt. A death
@@ -72,12 +73,18 @@ the browser moves the body against the drawn terrain. Local and Site previews
 use the same origin; the existing Pages app calls the declared public Worker.
 No account or cloud save.
 
+The saved-camp control on the orbit/flight rail returns to any of this world's
+camps with supplies and construction retained. Holding the mouse works one
+aimed tree or boulder; release or look away to stop. Craft shows exactly what
+is carried and missing; the building outline shares the server's refusal rules.
+
 This is a bounded survival milestone: four 160-metre camps, finite edits and
 construction, and at most four unrecovered supply bags (a fifth death discards
 the oldest). Full packs refuse harvesting or dismantling that cannot fit;
 partial bag recovery leaves the remainder. Rivers and lakes float the body
-using the drawn water sheet. Camp props, creatures and emissive fire effects
-use simple proxy graphics; this is not a finished game or an ecology simulator.
+using the drawn water sheet. Camp structures and creatures use bounded procedural
+models, and fires use layered emissive meshes; this is not a finished game,
+structural physics system, or an ecology simulator.
 See [testing and acceptance limits](docs/TESTING.md).
 
 ## Run it

@@ -180,7 +180,7 @@ export class CampView {
 
   /** Bring the drawing up to a world: only what changed is rebuilt. */
   show(look: CampLook): void {
-    const place = `${look.world.seed}|${String(look.site.id)}`
+    const place = `${look.world.seed}|${String(look.site.id)}|${look.site.anchor.join(',')}`
     if (place !== this.placeId) {
       this.placeId = place
       this.clearCamp()
@@ -263,7 +263,7 @@ export class CampView {
       .filter((p) => p.kind === 'bush')
       .map((p) => `${p.id}:${bare.has(p.id) ? 'bare' : 'fruit'}`)
       .join(',')
-    const key = `${this.placeId}|${look.props.map((p) => (p.shown ? p.id : '')).join(',')}|${[...look.world.removed].sort().join(',')}|${berries}`
+    const key = `${this.placeId}|${look.props.map((p) => (p.shown ? `${p.id}@${String(p.x)},${String(p.y)},${String(p.z)},${String(p.size)},${String(p.turn)}` : '')).join(';')}|${[...look.world.removed].sort().join(',')}|${berries}`
     if (key === this.propsKey) return
     this.propsKey = key
     const previous = this.loose.getObjectByName('props')

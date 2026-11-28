@@ -1,0 +1,48 @@
+# Survival interaction polish
+
+The survivor remains on the generated planet. This pass changes the existing
+camp interaction rather than replacing flight or introducing a separate arena.
+
+Walk waits for the rendered world's arrival callback. A restored postcard used
+to expose Walk while asynchronous terrain/shader preparation was still running;
+entering then let the later arrival reset the body while leaving its walking
+camera and HUD active. The admission check now requires both the displayed seed
+and the finished per-dial world identity before starting any survival request.
+
+The saved-camp control in the flight/orbit rail lists this seed and dial set's
+actual camps, including their structure counts. Choosing one positions the
+flight at its saved anchor and uses the normal validated arrival/drop path.
+It creates no replacement world and gives no supplies. A world at four camps
+therefore remains playable; its existing camps are destinations rather than
+coordinates the visitor has to rediscover. Saves remain local to their origin.
+World changes also abort pending work immediately. Adoption checks both seed
+and dial-set identity, so a late reply cannot be stored under another world's
+save key while its terrain is still preparing.
+
+`ui/survival.ts` asks `ui/aim.ts` for the object under the crosshair. The saved
+work in the site's damage list feeds `ui/harvest-progress.ts`, so changing a tool
+or reloading cannot invent progress. Holding the primary mouse button while the
+cursor is captured repeats work on that one tree or boulder, no faster than
+650 ms and with no queued swing while a previous command is outstanding.
+Release, aim change, blur, hidden page, Craft, and capture loss cancel the hold.
+Dragging in the pointer-lock fallback still produces only a deliberate click.
+
+The Build palette selects a piece directly. The scroll wheel or repeated 2 cycles pieces;
+R rotates by a quarter turn. `game/build.ts` supplies the same rejection rule to
+the preview and `game/act.ts`: reach, camp capacity, duplicate piece, body
+clearance, and resources. An unavailable patch or absent target gives no build
+preview. Green outlines mean those rules accept the plan; coral means they do
+not. It is still a bounded sandbox builder: the API cannot validate generated
+terrain that it does not hold, and this is not structural engineering.
+
+`render/survival-feedback.ts` reuses a fixed set of meshes under the camp frame.
+The held hand/tool follows the eye; a small marker identifies the actual hit;
+short tool motion acknowledges an attempt. Particles only follow a successful
+server answer, not a click. Reduced motion removes bobbing, swinging, pulsing,
+and particles. It adds no lights, downloads, independent clock or randomness.
+
+CPU regression checks cover build-rule agreement with actual server commands,
+immutable rejected actions, quarter-turn placement, saved harvest progress,
+and held-work cancellation/backpressure. They do not establish visual quality,
+tool clipping at every camera angle, native sustained mouse hold, or touch
+ergonomics. Native renderer inspection is a separate acceptance step.

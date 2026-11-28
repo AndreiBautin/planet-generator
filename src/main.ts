@@ -43,6 +43,7 @@ import { attachMap, bearingOf } from '@/ui/map-panel'
 import type { WorldMap } from '@/generation/world-map'
 import { loadAtlas, saveAtlas } from '@/ui/atlas-store'
 import { attachSurvival } from '@/ui/survival'
+import { attachCampNavigation } from '@/ui/camp-navigation'
 
 /**
  * The composition root: read config, settle the seed, start the scene and
@@ -152,6 +153,12 @@ const scene = startScene(canvas, clock, rig.view, {
  */
 const show = async (born: boolean): Promise<void> => {
   survival.standDown()
+  campNavigation.update([])
+  const walkHere = document.querySelector<HTMLButtonElement>('#walk-here')
+  if (walkHere !== null) {
+    walkHere.disabled = true
+    walkHere.title = 'Preparing terrain before you can walk here'
+  }
   const next = createPlanet(seed, dials)
   planet = next
   // The drainage map from a worker, so the first question of where the
@@ -170,6 +177,11 @@ const show = async (born: boolean): Promise<void> => {
   logger.info('planet.shown', { seed, kind: next.kind })
   remember(next)
   survival.planetShown()
+  campNavigation.update(survival.camps())
+  if (walkHere !== null) {
+    walkHere.disabled = false
+    walkHere.title = 'Drop down and walk here'
+  }
 }
 
 /**
@@ -195,12 +207,22 @@ const survival = attachSurvival({
   },
   onWalking: (walking) => {
     hud.flying(!walking)
+    campNavigation.update(survival.camps())
   },
 })
 document.getElementById('walk-here')?.addEventListener('click', () => {
   letGo()
   survival.drop()
 })
+
+const campNavigation = attachCampNavigation(
+  (id) => {
+    letGo()
+    hud.flying(true)
+    survival.returnToCamp(id)
+  },
+  () => survival.camps(),
+)
 
 const hud = attachHud({
   onNew: () => {

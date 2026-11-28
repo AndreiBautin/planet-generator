@@ -466,3 +466,26 @@ world (none). `ui/walk.test.ts` holds an afloat eye over the water after a
 fast fall, and keeps flying out of water and wading in shallows.
 Not tested: the shader's small wave lift over the sheet, and the native look
 from the water's surface.
+
+### Survival interaction and presentation polish
+
+Build-preview tests call the actual server `act` and check its refusal and
+unchanged inventory, including quarter-turned square duplicates. Placement
+tests keep a rotated wall on its cell's edge and bound yaw after many turns.
+Harvest tests use saved work and parse colon-containing tree ids. Held-work
+tests cover cadence, backpressure, cancellation and no late catch-up burst.
+The camp picker regression JSON-round-trips four camps, returns through the
+actual arrival command, and retains the original structures and supplies.
+Camp model tests check collision envelopes, owned/shared geometry disposal,
+site changes, berry regrowth, fire reuse and reduced cosmetic motion. Feedback
+allocation/disposal is exercised without a GPU. These checks do not replace
+native rendering.
+
+Native local Chrome checks in this pass observed the world-ready first-person
+handoff, a four-camp picker returning to Camp 1, current vitals and server state,
+Craft costs/prerequisites with arrow navigation and an unavailable recipe that
+does not execute, Tab close, and direct Wall selection in Build. Fullscreen and
+Escape cursor release were retained. A sustained native mining/building run,
+every new procedural structure/creature in its final lighting, touch layout,
+and every tool-clipping angle remain unchecked. Pointer-relative drag automation
+did not reliably aim the camera; it is not claimed as successful playtesting.

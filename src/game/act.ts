@@ -1,4 +1,5 @@
 import { chunksOf, MAX_CHUNKS } from './carve'
+import { BUILD_REACH, buildReason } from './build'
 import { arcBetween, frameAt, METRE, planOf, type V3 } from './frame'
 import { settleGoals } from './goals'
 import {
@@ -17,7 +18,7 @@ import {
 } from './items'
 import { CREATURES, creaturesFor, propById, propsOf } from './layout'
 import { costOf, levelOf, MAX_ENERGY, strengthOf } from './powers'
-import { boxDistance, fireNear, shelteredAt } from './shape'
+import { fireNear, shelteredAt } from './shape'
 import {
   countOf,
   isId,
@@ -83,7 +84,6 @@ export interface ActResult {
 
 /** How far a hand or tool reaches from the eye, metres. */
 const REACH = 3.5
-const BUILD_REACH = 9
 
 const record = (value: unknown): Record<string, unknown> | undefined =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -477,30 +477,8 @@ export function act(world: World, at: V3, command: Command): ActResult {
     }
     case 'build': {
       const spec = PIECE_SPECS[command.piece]
-      if (distance(command.at, at) > BUILD_REACH) return fail(world, 'Too far')
-      if (Math.hypot(command.at[0], command.at[2]) > LIMITS.campRadius)
-        return fail(world, 'Outside the camp')
-      if (site.pieces.length >= LIMITS.pieces) return fail(world, 'The camp holds no more')
-      const clash = site.pieces.some(
-        (p) =>
-          p.kind === command.piece &&
-          distance(p.at, command.at) < 0.4 &&
-          Math.abs(Math.cos(p.yaw - command.yaw)) > 0.9,
-      )
-      if (clash) return fail(world, 'Already built there')
-      // Not into the one building it.
-      const into =
-        spec.solid &&
-        [0.3, 1, 1.6].some(
-          (h) =>
-            boxDistance({ kind: command.piece, at: command.at, yaw: command.yaw }, [
-              at[0],
-              at[1] + h,
-              at[2],
-            ]) < 0.3,
-        )
-      if (into) return fail(world, 'Stand clear')
-      if (!affords(here, spec.cost)) return fail(world, 'Not enough')
+      const reason = buildReason(here, at, command)
+      if (reason !== undefined) return fail(world, reason)
       const id = here.nextId
       const piece: Piece = {
         id,

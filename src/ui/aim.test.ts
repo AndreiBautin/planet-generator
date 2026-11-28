@@ -33,6 +33,18 @@ describe('aiming', () => {
 
 describe('placing pieces', () => {
   const ground = (): number => 1
+  it('turns the shown wall and floor by an explicit quarter turn', () => {
+    const a = placePiece('wall', [1.5, 1, 2.9], 0, [], ground)
+    const b = placePiece('wall', [1.5, 1, 2.9], 0, [], ground, Math.PI / 2)
+    expect(b.at[0]).toBeCloseTo(3)
+    expect(b.at[2]).toBeCloseTo(1.5)
+    expect(a.at[0]).toBeCloseTo(1.5)
+    expect(b.yaw - a.yaw).toBeCloseTo(Math.PI / 2)
+    expect(placePiece('floor', [1, 1, 1], 0, [], ground, Math.PI / 2).yaw).toBeCloseTo(Math.PI / 2)
+    const many = placePiece('wall', [1.5, 1, 2.9], 0, [], ground, (401 * Math.PI) / 2)
+    expect(many.yaw).toBeCloseTo(b.yaw)
+    expect(placePiece('bed', [1, 1, 1], -200 * Math.PI, [], ground).yaw).toBeCloseTo(0)
+  })
   it('snaps a floor to a cell on its highest ground, and a wall to the nearest edge', () => {
     const floor = placePiece('floor', [1, 1, 1], 0.3, [], (x) => 1 + x * 0.1)
     expect(floor.at[0]).toBe(1.5)
