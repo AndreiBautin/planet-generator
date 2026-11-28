@@ -54,7 +54,7 @@ seed link from leaking to any page reached from it.
 
 ## Supply chain
 
-One runtime dependency, three.js. CI runs `pnpm audit --prod`; Dependabot
+One runtime dependency, three.js. CI runs `pnpm audit --prod`; a full `pnpm audit` is also clean. Dev-only Vite 8.3.0–8.3.2 is overridden to `>=8.3.3`, and minimatch `>=7 <11.0.1` to `>=11.0.1`; minimatch 3.x is left as its parents asked. Dependabot
 proposes npm and Actions updates weekly; every action is pinned to a commit;
 checkout keeps no token; CI refuses a lockfile entry that is not a registry package with a sha512 integrity hash, and the pre-push hook runs the same audit. The deploy needs `pages: write` and `id-token:
 write` and nothing else.
