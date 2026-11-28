@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import { act } from './act'
+import { act, hashUnit } from './act'
 import { unit3, type V3 } from './frame'
 import { MAX_BATCH, parseConditions, simulate, type Conditions } from './simulate'
-import { newWorld, type Creature, type World } from './world'
+import { LIMITS, newWorld, type Creature, type World } from './world'
 
 const SEED = '9tcwfzj'
 const arrived = (): World => {
@@ -178,6 +178,36 @@ describe('fire', () => {
     }
     expect(caught).toBe(true)
     expect(world.sites[0]?.fires.length).toBeGreaterThanOrEqual(1)
+  })
+
+  it('does not burn a new tree by dropping the earliest removal', () => {
+    const tree = { id: 't:near', at: [2.5, 0, 0] as V3, size: 1 }
+    let tick = 0
+    while (hashUnit(`${SEED}:${String(tick)}:${tree.id}`) > 0.12) tick += 1
+    expect(tick).toBeLessThan(80)
+    const earliest = 't:earliest'
+    const removed = [earliest]
+    for (let i = 1; i < LIMITS.removed; i += 1) removed.push(`t:${i.toString(36)}`)
+    const base = calm({ ...arrived(), nextId: 600, time: tick * 0.25, removed })
+    const lit = {
+      ...base,
+      sites: base.sites.map((s) => ({
+        ...s,
+        fires: [{ id: 501, at: [0, 0, 0] as V3, radius: 2, fuel: 60 }],
+      })),
+    }
+    const held = simulate(lit, day([30, 0, 0], { seconds: 0.25, trees: [tree] }))
+    expect(held.world.removed).toEqual(removed)
+    expect(held.events.some((e) => e.startsWith('burnt:'))).toBe(false)
+    const room = removed.slice(0, LIMITS.removed - 1)
+    const open = simulate(
+      { ...lit, removed: room },
+      day([30, 0, 0], { seconds: 0.25, trees: [tree] }),
+    )
+    expect(open.world.removed[0]).toBe(earliest)
+    expect(open.world.removed).toContain(tree.id)
+    expect(open.world.removed).toHaveLength(LIMITS.removed)
+    expect(open.events).toContain(`burnt:${tree.id}`)
   })
 })
 

@@ -285,10 +285,32 @@ const clearDamage = (site: Site, id: string): Site => ({
 /** Seconds a stripped bush takes to grow back. */
 const REGROW = 900
 
-const removing = (world: World, id: string): World => ({
-  ...world,
-  removed: [...world.removed, id].slice(-LIMITS.removed),
-})
+const FULL = 'The wilds remember no more'
+const BUSHES_FULL = 'Nothing more will grow back yet'
+
+/**
+ * A felled tree, broken rock or burnt trunk never returns. At the cap the
+ * command fails; an older id is not dropped to make room.
+ */
+function rememberRemoval(world: World, id: string): World | undefined {
+  if (world.removed.includes(id)) return world
+  if (world.removed.length >= LIMITS.removed) return undefined
+  return { ...world, removed: [...world.removed, id] }
+}
+
+/**
+ * A bush grows back after `REGROW`. An entry still inside that window stays.
+ * One whose window has elapsed may be dropped so a new strip can be recorded
+ * for the full interval. A list of live strips refuses.
+ */
+function rememberPick(
+  world: World,
+  id: string,
+): readonly (readonly [string, number])[] | undefined {
+  const kept = world.picked.filter(([key, at]) => key !== id && world.time - at < REGROW)
+  if (kept.length >= LIMITS.picked) return undefined
+  return [...kept, [id, world.time] as const]
+}
 
 /** Carry out one command from where the survivor stands. */
 export function act(world: World, at: V3, command: Command): ActResult {
@@ -320,7 +342,9 @@ export function act(world: World, at: V3, command: Command): ActResult {
         tree.at[1] + 0.3,
         tree.at[2] + ((at[2] - tree.at[2]) / toward) * 1.2,
       ]
-      let next = withSite(removing(here, tree.id), (s) => clearDamage(s, tree.id))
+      const felled = rememberRemoval(here, tree.id)
+      if (felled === undefined) return fail(world, FULL)
+      let next = withSite(felled, (s) => clearDamage(s, tree.id))
       next = drop(next, 'wood', Math.round(3 + tree.size * 3), fall)
       if (hashUnit(tree.id) < 0.5) next = drop(next, 'fiber', 1, fall)
       return done(next, [`felled:${tree.id}`])
@@ -333,15 +357,13 @@ export function act(world: World, at: V3, command: Command): ActResult {
       if (prop.kind === 'bush') {
         const last = here.picked.find(([id]) => id === prop.id)
         if (last !== undefined && here.time - last[1] < REGROW) return fail(world, 'Bare for now')
-        const picked = [
-          ...here.picked.filter(([id]) => id !== prop.id),
-          [prop.id, here.time] as const,
-        ]
+        const picked = rememberPick(here, prop.id)
+        if (picked === undefined) return fail(world, BUSHES_FULL)
         let inventory = addItem(here.inventory, 'fiber', 2).inventory
         const berries =
           1 + Math.floor(hashUnit(`${prop.id}:${String(Math.floor(here.time / REGROW))}`) * 3)
         inventory = addItem(inventory, 'berry', berries).inventory
-        return done({ ...here, inventory, picked: picked.slice(-LIMITS.picked) }, [
+        return done({ ...here, inventory, picked }, [
           `picked:${prop.id}`,
           'gain:fiber:2',
           `gain:berry:${String(berries)}`,
@@ -351,10 +373,9 @@ export function act(world: World, at: V3, command: Command): ActResult {
       if (prop.kind === 'pebble') {
         const n = prop.size > 1 ? 2 : 1
         const inventory = addItem(here.inventory, 'stone', n).inventory
-        return done({ ...removing(here, prop.id), inventory }, [
-          `took:${prop.id}`,
-          `gain:stone:${String(n)}`,
-        ])
+        const taken = rememberRemoval(here, prop.id)
+        if (taken === undefined) return fail(world, FULL)
+        return done({ ...taken, inventory }, [`took:${prop.id}`, `gain:stone:${String(n)}`])
       }
       const power = toolPower(tools, 'rock')
       if (power <= 0) return fail(world, 'Needs a pick')
@@ -365,7 +386,9 @@ export function act(world: World, at: V3, command: Command): ActResult {
           withSite(here, (s) => setDamage(s, prop.id, work)),
           [`hit:${prop.id}:${(work / needed).toFixed(2)}`],
         )
-      let next = withSite(removing(here, prop.id), (s) => clearDamage(s, prop.id))
+      const broken = rememberRemoval(here, prop.id)
+      if (broken === undefined) return fail(world, FULL)
+      let next = withSite(broken, (s) => clearDamage(s, prop.id))
       next = drop(next, 'stone', Math.round(4 + prop.size * 4), [
         where[0],
         where[1] + 0.3,
@@ -606,7 +629,9 @@ export function act(world: World, at: V3, command: Command): ActResult {
       for (const tree of command.trees) {
         if (next.removed.includes(tree.id)) continue
         if (flat(tree.at, command.at) > size + 1.5) continue
-        next = removing(next, tree.id)
+        const burnt = rememberRemoval(next, tree.id)
+        if (burnt === undefined) break
+        next = burnt
         events.push(`burnt:${tree.id}`)
       }
       // And anything living in it is hurt and runs.

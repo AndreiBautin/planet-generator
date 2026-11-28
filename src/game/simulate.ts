@@ -322,7 +322,10 @@ function burn(world: World, tick: number, c: Conditions, events: string[]): Worl
     if (lit === undefined) continue
     if (draw(world, tick, tree.id) > (0.12 * h * 4) / damp) continue
     if (site.fires.length + born.length >= LIMITS.fires) break
-    removed = [...removed, tree.id].slice(-LIMITS.removed)
+    // A full removal list stops the spread. Forgetting an older trunk would
+    // let it be felled again.
+    if (removed.length >= LIMITS.removed) break
+    removed = [...removed, tree.id]
     born.push({ id: nextId, at: tree.at, radius: 2.2, fuel: 22 })
     nextId += 1
     events.push(`burnt:${tree.id}`)

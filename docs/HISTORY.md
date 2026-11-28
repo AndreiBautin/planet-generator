@@ -1,5 +1,15 @@
 # History
 
+## Spent resources stay spent (2026-11-28)
+
+Felling, rock breaking and burning append to `removed` and stop at
+`LIMITS.removed` (4000). They no longer drop the oldest id to make room, so a
+tree or rock already spent cannot be taken again. A bush strip keeps its
+900-second regrowth record. An entry whose window has elapsed may be reclaimed;
+a record still inside the window is never evicted. At that cap a new strip is
+refused. Drops, unfinished damage and death bags still discard their oldest
+entry: those are not permanent resource ids, and creature respawn is unchanged.
+
 ## Small creek crests (2026-11-27)
 
 The clearer material still lacked actual mini waves. Claude implemented

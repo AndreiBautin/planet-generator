@@ -4,7 +4,7 @@ import { act, parseCommand, type Command } from './act'
 import { frameAt, toPlanet, unit3, type V3 } from './frame'
 import { propsOf } from './layout'
 import { simulate } from './simulate'
-import { countOf, newWorld, parseWorld, type World } from './world'
+import { countOf, LIMITS, newWorld, parseWorld, type World } from './world'
 
 const ANCHOR: V3 = unit3([0.3, 0.8, 0.5])
 const SEED = '83tzj46'
@@ -306,5 +306,152 @@ describe('parsing commands', () => {
     ).toBeUndefined()
     expect(parseCommand('arrive')).toBeUndefined()
     expect(parseCommand({ kind: 'arrive', anchor: [2, 0, 0] })).toBeUndefined()
+  })
+})
+
+/** Permanent ids, oldest first, exactly `count` long. */
+function spent(count: number, oldest: string): string[] {
+  const ids = [oldest]
+  for (let i = 1; i < count; i += 1) ids.push(`t:${i.toString(36)}`)
+  return ids
+}
+
+describe('resource memory at the cap', () => {
+  const FULL = 'The wilds remember no more'
+  const earliest = 't:earliest'
+  const tree = { id: 't:fresh', at: [2, 0, 0] as V3, size: 1 }
+
+  it('refuses a felling that would forget the earliest tree, which stays down', () => {
+    const removed = spent(LIMITS.removed, earliest)
+    let world = arrived()
+    world = {
+      ...world,
+      removed,
+      sites: world.sites.map((s) => ({ ...s, damage: [[tree.id, 3.5]] })),
+    }
+    const wood = countOf(world, 'wood')
+    const refused = act(world, [0, 0, 0], { kind: 'harvest-tree', tree })
+    expect(refused.ok).toBe(false)
+    expect(refused.reason).toBe(FULL)
+    expect(refused.world.removed).toEqual(removed)
+    expect(countOf(refused.world, 'wood')).toBe(wood)
+    const again = act(refused.world, [0, 0, 0], {
+      kind: 'harvest-tree',
+      tree: { id: earliest, at: [0, 0, 0], size: 1 },
+    })
+    expect(again.reason).toBe('Already down')
+    expect(again.world.removed[0]).toBe(earliest)
+    expect(again.world.removed).toHaveLength(LIMITS.removed)
+  })
+
+  it('still records one felling in the last slot and will not fell that oldest tree', () => {
+    const removed = spent(LIMITS.removed - 1, earliest)
+    let world = arrived()
+    world = {
+      ...world,
+      removed,
+      sites: world.sites.map((s) => ({ ...s, damage: [[tree.id, 3.5]] })),
+    }
+    world = run(world, { kind: 'harvest-tree', tree }, [0, 0, 0])
+    expect(world.removed).toHaveLength(LIMITS.removed)
+    expect(world.removed[0]).toBe(earliest)
+    expect(world.removed).toContain(tree.id)
+    expect(
+      act(world, [0, 0, 0], {
+        kind: 'harvest-tree',
+        tree: { id: earliest, at: [0, 0, 0], size: 1 },
+      }).reason,
+    ).toBe('Already down')
+  })
+
+  it('refuses a pebble and a boulder once every removal slot is taken', () => {
+    const props = propsOf(SEED, 0, ANCHOR)
+    const pebble = props.find((p) => p.kind === 'pebble')
+    const boulder = props.find((p) => p.kind === 'boulder')
+    if (pebble === undefined || boulder === undefined) throw new Error('no rock')
+    const removed = spent(LIMITS.removed, earliest)
+    let world = give(arrived(), { pick: 1 })
+    world = {
+      ...world,
+      removed,
+      sites: world.sites.map((s) => ({ ...s, damage: [[boulder.id, 100]] })),
+    }
+    const stone = countOf(world, 'stone')
+    const took = act(world, [pebble.x, 0, pebble.z], { kind: 'harvest-prop', id: pebble.id, y: 0 })
+    expect(took.reason).toBe(FULL)
+    expect(took.world.removed).toEqual(removed)
+    expect(countOf(took.world, 'stone')).toBe(stone)
+    const broke = act(world, [boulder.x, 0, boulder.z], {
+      kind: 'harvest-prop',
+      id: boulder.id,
+      y: 0,
+    })
+    expect(broke.reason).toBe(FULL)
+    expect(broke.world.removed[0]).toBe(earliest)
+    expect(site(broke.world).drops).toEqual(site(world).drops)
+  })
+
+  it('a blast does not burn a new tree by forgetting an older one', () => {
+    const removed = spent(LIMITS.removed, earliest)
+    const world = { ...arrived(), removed }
+    const blast = { id: 't:blast', at: [5, 0, 0] as V3, size: 1 }
+    const result = act(world, [0, 0, 0], { kind: 'fire', at: [5, 0, 0], trees: [blast] })
+    expect(result.ok).toBe(true)
+    expect(result.events.some((e) => e.startsWith('burnt:'))).toBe(false)
+    expect(result.world.removed).toEqual(removed)
+    const again = act(result.world, [0, 0, 0], {
+      kind: 'harvest-tree',
+      tree: { id: earliest, at: [0, 0, 0], size: 1 },
+    })
+    expect(again.reason).toBe('Already down')
+  })
+
+  it('keeps a bush inside its regrowth window and reclaims only an elapsed one', () => {
+    const props = propsOf(SEED, 0, ANCHOR)
+    const bushes = props.filter((p) => p.kind === 'bush')
+    const first = bushes[0]
+    const second = bushes[1]
+    if (first === undefined || second === undefined) throw new Error('no bush')
+    const live = (stamp: number): [string, number][] => {
+      const rows: [string, number][] = [[first.id, stamp]]
+      for (let i = 1; i < LIMITS.picked; i += 1) rows.push([`b:live${i.toString(36)}`, 0])
+      return rows
+    }
+    const full = { ...arrived(), picked: live(0) }
+    const fiber = countOf(full, 'fiber')
+    const refused = act(full, [second.x, 0, second.z], {
+      kind: 'harvest-prop',
+      id: second.id,
+      y: 0,
+    })
+    expect(refused.reason).toBe('Nothing more will grow back yet')
+    expect(refused.world.picked).toEqual(full.picked)
+    expect(countOf(refused.world, 'fiber')).toBe(fiber)
+    const early = act(refused.world, [first.x, 0, first.z], {
+      kind: 'harvest-prop',
+      id: first.id,
+      y: 0,
+    })
+    expect(early.reason).toBe('Bare for now')
+    expect(early.world.picked[0]).toEqual([first.id, 0])
+
+    const almost = { ...arrived(), picked: live(-899) }
+    const still = act(almost, [second.x, 0, second.z], {
+      kind: 'harvest-prop',
+      id: second.id,
+      y: 0,
+    })
+    expect(still.reason).toBe('Nothing more will grow back yet')
+    expect(still.world.picked[0]).toEqual([first.id, -899])
+
+    const elapsed = { ...arrived(), picked: live(-900) }
+    const grown = run(elapsed, { kind: 'harvest-prop', id: first.id, y: 0 }, [first.x, 0, first.z])
+    expect(grown.picked).toHaveLength(LIMITS.picked)
+    expect(grown.picked.at(-1)).toEqual([first.id, 0])
+    for (let i = 1; i < LIMITS.picked; i += 1)
+      expect(grown.picked).toContainEqual([`b:live${i.toString(36)}`, 0])
+    expect(
+      act(grown, [first.x, 0, first.z], { kind: 'harvest-prop', id: first.id, y: 0 }).reason,
+    ).toBe('Bare for now')
   })
 })
