@@ -199,7 +199,9 @@ export interface CaptureGate {
  * arrives later — its promise, or only its `pointerlockchange` in browsers
  * that return nothing — is let go again at once when `permitted` says no or
  * its epoch has passed, and never changes the mode: it cannot take the
- * mouse from Craft or from the orbit after leaving.
+ * mouse from Craft or from the orbit after leaving. A stale promise does
+ * not drop a lock the current epoch has asked for and is allowed to keep.
+ * An error with no request in this epoch does not force the refused mode.
  */
 export function createCaptureGate(parts: {
   readonly element: { readonly requestPointerLock?: () => unknown }
@@ -229,7 +231,14 @@ export function createCaptureGate(parts: {
       const mine = epoch
       asked = mine
       void requestCapture(element).then((result) => {
-        if (mine !== epoch || !permitted()) {
+        const wanted = asked === epoch && permitted() && held()
+        if (mine !== epoch) {
+          // The browser does not say which request finished. A lock the
+          // current epoch asked for and may keep stays.
+          if (!wanted) release()
+          return
+        }
+        if (!permitted()) {
           release()
           return
         }
@@ -258,7 +267,8 @@ export function createCaptureGate(parts: {
       if (mode === 'captured') setMode('free')
     },
     failed: () => {
-      if (!permitted()) return
+      if (!permitted() || asked !== epoch) return
+      if (mode === 'captured' && held()) return
       setMode('refused')
       parts.onRefused()
     },

@@ -232,19 +232,20 @@ describe('who owns the mouse', () => {
         doc.exits += 1
       },
     }
-    let grant: (() => void) | undefined
-    let refuse: (() => void) | undefined
+    const pending: { grant: () => void; refuse: () => void }[] = []
     const element = {
       requestPointerLock: (): Promise<void> | undefined => {
         if (api === 'void') return undefined
         return new Promise<void>((resolve, reject) => {
-          grant = () => {
-            doc.pointerLockElement = element
-            resolve()
-          }
-          refuse = () => {
-            reject(new Error('exited'))
-          }
+          pending.push({
+            grant: () => {
+              doc.pointerLockElement = element
+              resolve()
+            },
+            refuse: () => {
+              reject(new Error('exited'))
+            },
+          })
         })
       },
     }
@@ -264,11 +265,13 @@ describe('who owns the mouse', () => {
         setTimeout(resolve, 0)
       })
     return {
+      element,
       doc,
       gate,
       settle,
-      grant: () => grant?.(),
-      refuse: () => refuse?.(),
+      grant: () => pending.at(-1)?.grant(),
+      refuse: () => pending.at(-1)?.refuse(),
+      first: () => pending[0],
       /** The browser locking without any promise, then telling the page. */
       lockNow: () => {
         doc.pointerLockElement = element
@@ -364,13 +367,74 @@ describe('who owns the mouse', () => {
     p.gate.ask()
     await p.settle()
     expect(p.refusals()).toBe(1)
-    // A pointerlockerror while not allowed changes nothing.
+    // A pointerlockerror while not allowed, or with no request in this epoch, changes nothing.
     const q = page()
     q.forbid()
     q.gate.failed()
     expect(q.gate.mode()).toBe('free')
     q.allow()
     q.gate.failed()
+    expect(q.gate.mode()).toBe('free')
+    q.gate.ask()
+    q.gate.failed()
     expect(q.gate.mode()).toBe('refused')
+    expect(q.refusals()).toBe(1)
+  })
+
+  it('does not release a newer grant when an older promise settles', async () => {
+    const promised = page()
+    promised.gate.ask()
+    const older = promised.first()
+    if (older === undefined) throw new Error('no request')
+    promised.gate.revoke()
+    promised.allow()
+    promised.gate.ask()
+    promised.grant()
+    promised.gate.changed()
+    await promised.settle()
+    expect(promised.gate.mode()).toBe('captured')
+    const exits = promised.doc.exits
+    older.grant()
+    await promised.settle()
+    expect(promised.doc.exits).toBe(exits)
+    expect(promised.doc.pointerLockElement).toBe(promised.element)
+    expect(promised.gate.mode()).toBe('captured')
+
+    const legacy = page('void')
+    legacy.gate.ask()
+    legacy.gate.revoke()
+    legacy.gate.ask()
+    legacy.lockNow()
+    expect(legacy.gate.mode()).toBe('captured')
+    await legacy.settle()
+    expect(legacy.doc.pointerLockElement).toBe(legacy.element)
+    expect(legacy.gate.mode()).toBe('captured')
+    // The revoked ask never held the mouse, so the stale completion adds no exit.
+    expect(legacy.doc.exits).toBe(0)
+  })
+
+  it('ignores an error revoked before another ask, and refuses the ask that is current', async () => {
+    const revoked = page()
+    revoked.gate.ask()
+    revoked.gate.revoke()
+    revoked.allow()
+    revoked.gate.failed()
+    expect(revoked.gate.mode()).toBe('free')
+    expect(revoked.refusals()).toBe(0)
+    revoked.gate.ask()
+    revoked.grant()
+    revoked.gate.changed()
+    await revoked.settle()
+    expect(revoked.gate.mode()).toBe('captured')
+
+    const current = page('reject')
+    current.gate.ask()
+    current.refuse()
+    await current.settle()
+    expect(current.gate.mode()).toBe('refused')
+    expect(current.refusals()).toBe(1)
+    current.gate.ask()
+    await current.settle()
+    expect(current.refusals()).toBe(1)
   })
 })
