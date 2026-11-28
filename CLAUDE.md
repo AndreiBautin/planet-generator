@@ -146,8 +146,7 @@ decision, in the commit message.
 - **An oasis is drawn only on gentle ground** (`oasisFits`, deserts.ts):
   a flat pool and draped bank on a cliff stood up the face. Measure the
   drawn ground (`groundRadiusAt`); do not move or flatten the generation.
-- **Nothing roams in the scenery** (`SCENERY.wildlife` false; survival's
-  camp creatures are separate, server-simulated, drawn only in a camp): `composeWildlife`
+- **Nothing roams in the scenery** (`SCENERY.wildlife` false): `composeWildlife`
   (`render/wildlife.ts`) makes no birds, herds or fish, so none is added,
   updated or warmed. Their generation and pins stay. Kelp, reefs, marine
   snow and weather are not wildlife and stay. With `built` on:
@@ -255,16 +254,11 @@ decision, in the commit message.
 
 ## Flight, controls and the page
 
-- **Desktop flight is a sustained mouse stick**: `controls.ts` reports the
-  normalised canvas position without a press; `glide.advance` follows a bounded
-  rate, never repeated additive `steer` calls. `rig.ts` clears it for holds,
-  tours, walking, camera changes and visible UI. Touch keeps drag steering.
-  **Land** means descend into walking; **Escape** keeps the orbit return.
-
-- **A finger is a stick, not a hand on the camera** (`steer`/`advance` in
-  glide.ts): a rate of turn and a pitch the nose follows, banking into
-  turns; a drag the height of the screen is about half a turn. Pitch is
-  clamped near −12.6°, so a link's tilt past that does nothing.
+- **The glide flies forward by itself.** A drag or a touch is a stick
+  (`steer`/`advance` in glide.ts): a rate of turn and a pitch the nose
+  follows, banking into turns. A drag the height of the screen is about half
+  a turn. Pitch is clamped near −12.6°, so a link's tilt past that does
+  nothing. **Land** and **Escape** return to orbit. There is no walk.
 - **What a key does is `keyAction`** (`ui/keys.ts`, pure, tested).
 - **A held glide is `stillGlide`**: its eye at exactly ground + altitude,
   which is what lets a `shot=` link reproduce a picture. A link opens held
@@ -272,79 +266,16 @@ decision, in the commit message.
 - **Links are parsed totally** (`app/link.ts`, fuzzed): a garbled or
   out-of-range part opens the plain planet. A glide link under 4‰ altitude
   is refused and opens in orbit — silently.
-- **Only `ui/atlas-store.ts` and `ui/survival-store.ts` touch
-  `localStorage`** (lint); both read as `unknown` through total parsers;
-  atlas pictures must be base64 JPEG.
+- **Only `ui/atlas-store.ts` touches `localStorage`** (lint). It reads
+  `unknown` through a total parser. Atlas pictures must be base64 JPEG.
 - **The rail is one flex column**; a mode hides a button with
   `display: none`. No per-mode offsets. Five dock buttons fit 375 px; a
   sixth needs a different layout. Sheets use `showSheet`/`hideSheet`;
   sliders need `refreshSliders()` after a programmatic value.
-- **The planet and the glide stay first.** Orbit, Fly, Tour and every
-  panel work as before; on-foot survival is entered only from a glide
-  (Walk here) and left by taking off. The old `expedition` branch is not
-  its source and nothing from it is restored. The survival direction was
-  asked for explicitly (2026-11-28) and supersedes the earlier rule that
-  this was only the planet and the glide.
-
-## On foot: survival and its server (2026-11-28)
-
-- **The server decides; the browser keeps.** `src/server/worker.ts` is a
-  stateless fetch Worker over `src/game/` (pure, Node-tested). Every
-  change to a survivor's world (harvest, craft, build, dig, powers,
-  sleep, death, time) is `act` or `simulate` there. The page never
-  changes a `World` itself; it adopts answers (`survival-api.ts`).
-- **A request's world is read when it is sent, and answers are adopted
-  in order** (`createApi`). Capturing the world at click time let two
-  quick presses spend one log twice. `api.reset()` on a ground change
-  drops answers still in flight.
-- **Bounded everything**: `MAX_BODY`, `LIMITS`, `MAX_BATCH` seconds per
-  simulation, `MAX_CHUNKS` carved chunks (the ground shader's cut array).
-  A malformed or oversized request is refused whole, never mended.
-- **`game/` imports only itself, `generation/` and `shared/`; `server/`
-  never imports the renderer or the page** (lint). Survival randomness
-  is `rng.fork('survival')` or a hash of seed and tick: no pin moved.
-- **Collision is the drawn ground**: `Terrain.drawnGround` intersects the
-  finest drawn patch's own triangle; carved chunks collide with the same
-  samples `meshChunk` draws; pieces with `game/shape.ts` boxes. Do not
-  collide on foot with `groundRadiusAt`: it is not what is drawn.
-- **Water on foot is the drawn water sheet** (`Terrain.drawnWater`,
-  `patches/drawn-surface.ts`): the same patch and triangle as the ground,
-  visible where the water shader draws it (interpolated `dry` ≤ 0.97, and
-  inland water with depth left). `ui/survival-water.ts` measures it along
-  the camp column; a drawn patch with no water there is none; no patch
-  drawn falls back to the sea's level; a molten sea is crust. Never guess
-  a river level from the ground or read the drainage map on the page. A
-  body floats with its eye at least 0.12 m over the surface (`walk.ts`).
-- **Dug ground is a cut plus a mesh**: `survival/cut.ts` discards ground
-  fragments (colour and shadow) inside carved chunk boxes, by uniform;
-  no attribute was added. The carved mesh has its own simpler material.
-- **Felled trees are size nought in the instance buffer** (`fellIn`), by
-  id from the tree's rounded direction (`treeIdOf`), applied to patches
-  as they arrive.
-- **On foot the near plane is 2e-5** (`CameraView.onFoot`); a metre is
-  `METRE` (1e-4) planet radii. A camp is a flat frame (`game/frame.ts`)
-  whose heights are measured along its own columns.
-- **Saves are `ui/survival-store.ts` only** (lint), keyed by seed and
-  dials; an unreadable save is left untouched and survival refuses to
-  start rather than overwrite it.
-- **On-foot keys go through `attachKeys`** (`ui/survival-input.ts`): named
-  by `event.code`, or by `event.key` when the code is empty or
-  `Unidentified`; number-pad digits are the row digits; Ctrl/Alt/Meta
-  chords and typed fields are left alone; held keys are cleared on blur,
-  a hidden page, opening Craft and leaving. The mouse is `free` (a click
-  only asks for capture), `captured`, or `refused` (drag to look, click
-  to act) — a refused capture is said, never a click that does nothing.
-  HUD buttons never take focus, so Space and Enter cannot press them again.
-- **The mouse capture is owned through `createCaptureGate`**: a request
-  carries an epoch; opening Craft, leaving on foot, a world change and a
-  hidden page `revoke` it. A grant kept is one asked for in the current
-  epoch while `permitted` (on foot, no panel, page shown); any other is let
-  go at `pointerlockchange`. While Craft is open `attachKeys` holds
-  nothing and answers only Tab and Escape, leaving Space, Enter and the
-  arrows to the recipe buttons; keys are cleared on open and close.
-- **Port 5185 serves the API too**: the `terra-api` plugin in
-  `vite.config.ts` runs the same worker under dev (`ssrLoadModule`) and
-  preview (`dist-server/worker.js`). `pnpm build` makes both bundles.
+- **The planet and the glide are the product.** Orbit, Fly, Tour, the map,
+  postcards and share stay. There is no on-foot game in this tree. The
+  survival experiment is archived; resume notes are
+  [docs/FUTURE-SURVIVAL.md](docs/FUTURE-SURVIVAL.md).
 
 ## Traps
 
@@ -365,12 +296,6 @@ decision, in the commit message.
   wants a `Uint8Array<ArrayBuffer>`.
 - **No wall-clock bounds in tests**: they fail on a busy machine, and
   under coverage.
-- **A full pack does not eat the source** (`game/act.ts`): a bush, pebble,
-  dismantle, cook, or dig stone is refused whole unless every gained item
-  fits the stack. A death bag hands over what fits and keeps the rest until
-  a later recover empties it. A fell or a broken boulder is refused when the
-  new drop would pass `LIMITS.drops`, so an older drop is not discarded for
-  it. A creature's meat drop still uses that oldest-drop slice.
 
 ## Checking a change on screen
 

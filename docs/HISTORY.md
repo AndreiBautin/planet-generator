@@ -1,5 +1,19 @@
 # History
 
+## Survival set aside (2026-11-28)
+
+The on-foot camp was tabled. This app is the procedural explorer again:
+seed, dials, orbit, Fly, Tour, map, postcard, share, and the static PWA.
+Fly glides forward by itself. Drag and touch steer. Land and Escape return
+to orbit.
+
+The last survival tree is `preserve/terra-survival-20261128` at
+`1ee4bc92fc138ef990009018f5993e71a9921b52`, also kept as
+`control/terra-survival-preserved-20261128.bundle`. Resume notes are
+[FUTURE-SURVIVAL.md](FUTURE-SURVIVAL.md). The sections below stay as the
+record of how the look and the camp were built. They are not instructions
+for the explorer.
+
 ## Same-origin worker package (2026-11-28)
 
 `pnpm build` still emits the Vite client and `dist-server/worker.js`. The

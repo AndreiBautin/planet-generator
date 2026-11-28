@@ -21,10 +21,9 @@ Dependencies point one way: `ui → render → generation`, with `app/` and
 `shared/`, and `shared/` reaches nothing. **`generation/` imports nothing but itself and
 `shared/`** — no Three.js, no DOM, no clock, no `Math.random`.
 
-The domain here is real, which is why it is a layer rather than a folder:
-"what does seed k3m9xqa look like" has one right answer that must be the
-same on every device and in every release. Isolating it is what makes that
-testable in Node without a GPU.
+Generation is isolated because one seed has one answer, the same on every
+device and in every release. That is what makes it testable in Node without
+a GPU. It is not a second product layer.
 
 Rendering is not a domain and is not tested by unit tests; it is checked by
 eye (see [TESTING.md](TESTING.md)). What _is_ tested on that side is the
@@ -170,12 +169,9 @@ and pressing Fly:
    `canopyRadiusAt` — the same arithmetic the patches and trees are drawn
    with. `ui/flight.ts` blends the orbit camera into the glide over the
    dive; gestures (`ui/controls.ts`) and keys (`ui/keys.ts`) steer it.
-   Desktop hover supplies a normalised sustained stick to `glide.advance`;
-   it sets a bounded turn rate instead of accumulating pointer-event deltas.
-   `rig.ts` clears the stick on camera changes, holds, and open UI; the DOM
-   adapter clears it on leave, cancellation, focus loss and hidden documents.
-   Touch retains drag steering. The main **Land** control enters survival's
-   descent; **Escape** retains the eased return to orbit.
+   The glide flies forward by itself. A drag, or a touch, is a stick: sideways
+   turns, up and down climbs and dives. **Land** and **Escape** rise back to
+   orbit. They do not enter a walk.
 
 ## Where new code goes
 
@@ -191,67 +187,5 @@ and pressing Fly:
 - A new piece of configuration: `app/config.ts`, with a default, a test and
   a line in `.env.example`.
 
-## On foot: survival and its server
-
-```
-src/
-  game/      pure survival rules: World, commands (act), time (simulate),
-             camp frame, carving field, layout, powers, goals
-  server/    worker.ts: fetch Worker, /api/health and /api/terra/{new,act,simulate}
-```
-
-The browser holds each world (`ui/survival-store.ts`, per seed and dials) and
-the server holds nothing. A request carries the world and one command, or a
-batch of seconds; the server checks it (`parseWorld`, `parseCommand`,
-`parseConditions`, all total and bounded), changes it, and answers. The page
-adopts the answer, saves it and draws it. If the server cannot be reached the
-HUD says so, actions wait, and the last answer stays saved.
-
-From a glide, **Walk here** (`ui/survival.ts`) asks the server to `arrive`:
-a new camp (with its creatures, `game/layout.ts`) or the one within 400 m. The
-camp is a flat metre frame laid at its anchor (`game/frame.ts`); the survivor
-falls from the glide's eye to the ground. `rig.walk` hands the camera to the
-survivor, and `CameraView.onFoot` brings the near plane in.
-
-The body (`ui/walk.ts`) is a capsule of spheres pushed out of one field:
-
-- the drawn ground: `Terrain.drawnGround`, the ray from the planet's
-  centre meeting the finest drawn patch's own triangle (`patchIndex`
-  order), sampled on a quarter-metre grid;
-- carved chunks: 8 m cubes sampled on a 0.5 m grid (`game/carve.ts`),
-  drawn by marching tetrahedra from the same samples, with the ground's
-  fragments cut away inside their boxes (`render/survival/cut.ts`). A dig
-  is a sphere of air applied over the ground's height, so digging into a
-  hillside leaves the hill over it: a tunnel, not only a crater;
-- built pieces (`game/shape.ts` boxes), tree trunks from the drawn forest
-  (`Terrain.treesNear`) and boulders.
-
-Trees are the renderer's own: a tree's id is its rounded direction
-(`treeIdOf`); felling sets its instance size to nought (`fellIn`) on every
-patch that draws it, now and as patches arrive. Rocks, stones and bushes are
-`game/layout.ts` props from the seed's `survival` fork: the same list on the
-page (which draws only those on dry ground) and on the server (which checks a
-harvest against it).
-
-`render/survival/camp-view.ts` draws pieces, props, drops, death bags,
-creatures, fires, ice and carved chunks under the scene's `camp` group (it
-turns with the planet), in weathered materials so nothing is sunlit past the
-terminator. No light is added: fire is emissive and bloomed.
-
-The survival polish follows that same path. `game/build.ts` is shared by the
-server build command and the client's placement preview; it does not invent a
-second set of resource or clearance rules. `ui/harvest-progress.ts` reads saved
-work, while `ui/survival-hold.ts` spaces held mining without queued requests.
-`render/survival-feedback.ts` keeps bounded reusable held-tool and impact meshes
-in the camp frame. See [interaction details](SURVIVAL-INTERACTION.md),
-[survival UI](SURVIVAL-UI.md), and [camp models](SURVIVAL-VISUALS.md).
-
-Time: about once a second the page sends `simulate` with the seconds since the
-last batch (at most 12), the seconds flown, the sun's height over the camp,
-the rain, and the trees standing near any fire. The server steps a quarter
-second at a time: hunger, warmth (night, rain, shelter, fire), health, energy
-and flight, creatures (skitters flee, grazers keep their ground, stalkers hunt
-day and night alike and fear fire), fire spreading to wooden pieces and
-reported trees, ice melting, death (a bag of everything carried, recovered
-once), and dawn counting a night survived.
-`shared/transport-limits.ts` budgets 1 MiB for a request and 2 MiB for a response. The API tests round-trip a World filled to every accepted collection limit, including long identifiers and fractional coordinates; accepted saves cannot exceed the transport budget merely by reaching those limits. Regrowth timestamps have the world-time range, separate from damage amounts. Malformed UTF-8 is rejected. For the existing GitHub Pages URL, the deployment sets VITE_TERRA_API_BASE to the public Terra Worker and CSP names that one host. The Worker permits credential-free JSON preflights from the existing Pages origin only on its public host. Local development and the Worker-hosted frontend stay same-origin. Existing Pages browser saves and seed URLs retain their origin.
+On-foot survival is not part of this explorer. The last complete tree is
+archived; see [FUTURE-SURVIVAL.md](FUTURE-SURVIVAL.md).
