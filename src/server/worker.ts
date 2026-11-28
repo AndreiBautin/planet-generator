@@ -1,6 +1,7 @@
 import { act, parseCommand } from '@/game/act'
 import { MAX_BATCH, parseConditions, simulate } from '@/game/simulate'
 import { LIMITS, newWorld, parseWorld, readV3, WORLD_VERSION } from '@/game/world'
+import { boundedJson } from '@/shared/bounded-json'
 
 /**
  * Terra's server: a fetch-style Worker module. It keeps nothing between
@@ -36,9 +37,7 @@ async function readBody(request: Request): Promise<unknown> {
   if (Number.isFinite(declared) && declared > MAX_BODY) throw new RangeError('too large')
   const type = request.headers.get('content-type') ?? ''
   if (!type.toLowerCase().startsWith('application/json')) throw new TypeError('not json')
-  const text = await request.text()
-  if (text.length > MAX_BODY) throw new RangeError('too large')
-  return JSON.parse(text) as unknown
+  return boundedJson(request.body, MAX_BODY)
 }
 
 const field = (body: unknown, name: string): unknown =>
@@ -47,6 +46,12 @@ const field = (body: unknown, name: string): unknown =>
 async function handle(request: Request): Promise<Response> {
   const url = new URL(request.url)
   const path = url.pathname.replace(/\/+$/, '')
+  const origin = request.headers.get('origin')
+  if (
+    request.headers.get('sec-fetch-site') === 'cross-site' ||
+    (origin !== null && origin !== url.origin)
+  )
+    return refuse(403, 'origin')
   if (path === '/api/health') {
     if (request.method !== 'GET') return refuse(405, 'method')
     return json(200, {

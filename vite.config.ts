@@ -131,11 +131,14 @@ function api(load: () => Promise<FetchWorker>): Connect.NextHandleFunction {
         if (typeof value === 'string') headers.set(name, value)
       }
       const method = req.method ?? 'GET'
-      const request = new Request(`http://localhost${req.url ?? '/'}`, {
-        method,
-        headers,
-        ...(method === 'GET' || method === 'HEAD' ? {} : { body: Buffer.concat(chunks) }),
-      })
+      const request = new Request(
+        new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`).href,
+        {
+          method,
+          headers,
+          ...(method === 'GET' || method === 'HEAD' ? {} : { body: Buffer.concat(chunks) }),
+        },
+      )
       load()
         .then((worker) => worker.fetch(request))
         .then(async (response) => {

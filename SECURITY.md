@@ -93,3 +93,4 @@ as hostile. The worker's scope is the project's base path.
 ## Reporting
 
 Open a private security advisory on the GitHub repository.
+Survival requests and responses are incrementally read with a 262144-byte cap before parsing. The server rejects foreign browser origins, and the Vite adapter preserves the request authority (including its port). The client keeps at most 16 queued jobs, validates returned seed/revision, and aborts/discards work from earlier world epochs. This is a stateless local-save sandbox, without multiplayer authority or a distributed request-rate limiter.

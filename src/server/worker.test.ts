@@ -15,6 +15,37 @@ const post = (path: string, body: unknown, type = 'application/json'): Promise<R
   )
 
 describe('the Terra worker', () => {
+  it('rejects a foreign origin before reading an action', async () => {
+    const response = await worker.fetch(
+      new Request('http://localhost/api/terra/new', {
+        method: 'POST',
+        headers: { origin: 'https://elsewhere.test', 'content-type': 'application/json' },
+        body: JSON.stringify({ seed: '83tzj46' }),
+      }),
+    )
+    expect(response.status).toBe(403)
+  })
+
+  it('caps chunked and multibyte bodies by actual bytes', async () => {
+    const bytes = new TextEncoder().encode(
+      JSON.stringify({ seed: '83tzj46', extra: '雪'.repeat(MAX_BODY / 2) }),
+    )
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes)
+        controller.close()
+      },
+    })
+    const init: RequestInit & { duplex: 'half' } = {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: stream,
+      duplex: 'half',
+    }
+    expect((await worker.fetch(new Request('http://localhost/api/terra/new', init))).status).toBe(
+      413,
+    )
+  })
   it('answers health with its limits', async () => {
     const response = await worker.fetch(new Request('http://localhost/api/health'))
     expect(response.status).toBe(200)

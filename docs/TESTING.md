@@ -365,3 +365,4 @@ whether `drawnGround` agrees with the picture at every level of detail,
 stitched edge and arriving patch (it reads the fine vertices; a patch sliding
 in or a stitched edge can be centimetres off for a moment). Native visual
 review is the parent's.
+`src/shared/bounded-json.test.ts` checks UTF-8 chunk boundaries, actual byte limits, cancellation, malformed JSON and lock release after interrupted reads. Worker tests send length-less multibyte streams and foreign origins. Survival client tests reject wrong-seed/stale-revision replies, bound pending requests, abort old work on reset, and prevent status-listener reentrancy from adopting a discarded world. These CPU tests do not establish the rendered survival loop.

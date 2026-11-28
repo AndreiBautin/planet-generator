@@ -2,6 +2,7 @@ import type { Command } from '@/game/act'
 import type { V3 } from '@/game/frame'
 import type { Conditions } from '@/game/simulate'
 import { parseWorld, type World } from '@/game/world'
+import { boundedJson } from '@/shared/bounded-json'
 
 /**
  * Talking to Terra's server (src/server/worker.ts) on the page's own origin.
@@ -25,6 +26,12 @@ export interface Answer {
 }
 
 const TIMEOUT_MS = 8000
+const MAX_BODY = 262_144
+const MAX_PENDING = 16
+type RequestBody =
+  | { seed: string }
+  | { world: World; at: V3; command: Command }
+  | { world: World; conditions: Conditions }
 
 export interface Api {
   readonly status: () => Status
@@ -49,13 +56,17 @@ export function createApi(
   let listener: (status: Status) => void = () => undefined
   let queue: Promise<unknown> = Promise.resolve()
   let out = 0
+  let pending = 0
   let epoch = 0
+  let inflight: AbortController | undefined
   const set = (next: Status): void => {
     if (next === status) return
     status = next
     listener(next)
   }
-  const post = (path: string, body: () => unknown): Promise<Answer | undefined> => {
+  const post = (path: string, body: () => RequestBody | undefined): Promise<Answer | undefined> => {
+    if (pending >= MAX_PENDING) return Promise.resolve(undefined)
+    pending += 1
     const asked = epoch
     const run = async (): Promise<Answer | undefined> => {
       if (asked !== epoch) return undefined
@@ -64,6 +75,7 @@ export function createApi(
       out += 1
       set('waiting')
       const abort = new AbortController()
+      inflight = abort
       const timer = setTimeout(() => {
         abort.abort()
       }, TIMEOUT_MS)
@@ -76,9 +88,15 @@ export function createApi(
           credentials: 'omit',
         })
         if (!response.ok) throw new Error(String(response.status))
-        const raw = (await response.json()) as Record<string, unknown>
+        const payload = await boundedJson(response.body, MAX_BODY)
+        if (typeof payload !== 'object' || payload === null) throw new Error('bad response')
+        const raw = payload as Record<string, unknown>
         const world = parseWorld(raw.world)
         if (world === undefined) throw new Error('bad world')
+        const seed = 'seed' in sent ? sent.seed : sent.world.seed
+        const revision = 'world' in sent ? sent.world.rev : 0
+        if (world.seed !== seed || world.rev < revision || world.rev > revision + 1)
+          throw new Error('wrong world or revision')
         if (asked !== epoch) return undefined
         const events = Array.isArray(raw.events)
           ? raw.events.filter((e): e is string => typeof e === 'string')
@@ -90,17 +108,22 @@ export function createApi(
           events,
           ...(typeof raw.reason === 'string' ? { reason: raw.reason } : {}),
         }
+        if (asked !== epoch) return undefined
         adopt(answer)
         return answer
       } catch {
+        if (asked !== epoch) return undefined
         set('offline')
         return undefined
       } finally {
         clearTimeout(timer)
+        if (inflight === abort) inflight = undefined
         out -= 1
       }
     }
-    const next = queue.then(run, run)
+    const next = queue.then(run, run).finally(() => {
+      pending -= 1
+    })
     queue = next
     return next
   }
@@ -120,9 +143,11 @@ export function createApi(
         const world = held()
         return world === undefined ? undefined : { world, conditions: conditions() }
       }),
-    busy: () => out > 0,
+    busy: () => out > 0 || pending > 0,
     reset: () => {
       epoch += 1
+      inflight?.abort()
+      if (status === 'waiting') set('ready')
     },
   }
 }
