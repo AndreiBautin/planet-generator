@@ -4,7 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { fileURLToPath, pathToFileURL, URL } from 'node:url'
 
 import { defineConfig, type Connect, type Plugin } from 'vite'
-import { MAX_REQUEST_BYTES } from './src/shared/transport-limits'
+import { MAX_REQUEST_BYTES } from './src/shared/transport-limits.ts'
 
 /**
  * Port 5185, pinned and strict. LiftOS takes 5184; a framework default

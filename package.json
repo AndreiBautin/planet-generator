@@ -18,7 +18,8 @@
     "test:run": "vitest run",
     "test:coverage": "vitest run --coverage",
     "verify": "pnpm typecheck && pnpm lint && pnpm deadcode && pnpm format:check && pnpm test:coverage && pnpm build",
-    "deadcode": "knip --no-progress"
+    "deadcode": "knip --no-progress",
+    "deploy:prepare": "node scripts/deployment-gate.mjs"
   },
   "dependencies": {
     "three": "^0.186.1"

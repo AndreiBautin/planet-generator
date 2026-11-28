@@ -56,7 +56,15 @@ expect(manifest.headers.get('content-type') === 'application/manifest+json', 'ma
 
 const worker = await fetchSite(new Request(`${origin}/sw.js`))
 expect(worker.status === 200, 'service worker status')
-expect((await worker.text()).includes('planet-generator'), 'service worker kept')
+const workerSource = await worker.text()
+expect(workerSource.includes('planet-generator'), 'service worker kept')
+const precache = JSON.parse(workerSource.match(/const PRECACHE = (\[[^\n]*\])/)?.[1] ?? '[]')
+expect(precache.length >= 30, 'complete service worker precache declared')
+for (const entry of precache) {
+  const response = await fetchSite(new Request(new URL(entry, origin + '/')))
+  expect(response.status === 200, `precache file ${entry}: ${response.status}`)
+  expect((await response.arrayBuffer()).byteLength > 0, `precache bytes ${entry}`)
+}
 
 const head = await fetchSite(new Request(`${origin}/`, { method: 'HEAD' }))
 expect(head.status === 200, `HEAD / ${head.status}`)
@@ -70,6 +78,10 @@ expect(headPhoto.headers.get('content-type') === 'image/jpeg', 'HEAD texture mim
 
 const missing = await fetchSite(new Request(`${origin}/textures/missing.jpg`))
 expect(missing.status === 404, `missing asset ${missing.status}`)
+const missingHead = await fetchSite(
+  new Request(`${origin}/textures/missing.jpg`, { method: 'HEAD' }),
+)
+expect(missingHead.status === 404 && (await missingHead.text()) === '', 'missing HEAD has no body')
 const posted = await fetchSite(new Request(`${origin}/`, { method: 'POST' }))
 expect(posted.status === 405, `POST page ${posted.status}`)
 const putPhoto = await fetchSite(
@@ -82,6 +94,15 @@ expect(health.status === 200, `health ${health.status}`)
 expect(health.headers.get('cache-control') === 'no-store', 'api no-store')
 const healthBody = await health.json()
 expect(healthBody.ok === true && healthBody.app === 'terra', 'health app')
+expect(healthBody.limits?.body === 1024 * 1024, 'integrated streaming API budget')
+const foreign = await fetchSite(
+  new Request(`${origin}/api/terra/new`, {
+    method: 'POST',
+    headers: { origin: 'https://unrelated.test', 'content-type': 'application/json' },
+    body: '{"seed":"83tzj46"}',
+  }),
+)
+expect(foreign.status === 403, 'integrated worker rejects foreign origin')
 
 const fresh = await fetchSite(
   new Request(`${origin}/api/terra/new`, {

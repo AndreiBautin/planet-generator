@@ -386,3 +386,4 @@ typed fields, inactive state, blur, and every outcome of `requestCapture`.
 The DOM wiring in `survival.ts` (mouse modes, Craft, HUD focus) is not run in
 Node; whether Craft was really unseen or an automation artefact is the
 parent's native recheck.
+The final artifact check requests every service-worker precache file (including all normal maps), validates nonempty bytes, and checks HEAD on a missing resource. It also asserts the integrated Worker transport budget and foreign-origin rejection, preventing an older worker worktree build from passing as the hardened release.

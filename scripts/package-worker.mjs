@@ -63,7 +63,7 @@ if (!assets['/sw.js']) throw new Error('Service worker was not embedded')
 const textures = Object.keys(assets).filter(
   (name) => name.startsWith('/textures/') && name.endsWith('.jpg'),
 )
-if (textures.length < 11)
+if (textures.length !== 18)
   throw new Error(`Expected the ground photographs, found ${textures.length}`)
 
 const encoded = `export default ${JSON.stringify(assets)};\n`
@@ -78,6 +78,16 @@ await writeFile(
   `import api from './api.js'
 import assets from './assets.js'
 import provenance from './provenance.js'
+const decoded = new Map()
+function bytesOf(key, file) {
+  let bytes = decoded.get(key)
+  if (bytes) return bytes
+  const binary = atob(file[0])
+  bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+  decoded.set(key, bytes)
+  return bytes
+}
 
 const cacheOf = (pathname) =>
   pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache'
@@ -106,7 +116,7 @@ export default {
       })
     }
     const file = assets[url.pathname === '/' ? '/index.html' : url.pathname]
-    if (!file) return new Response('Not found', { status: 404, headers: { 'cache-control': 'no-store' } })
+    if (!file) return new Response(request.method === 'HEAD' ? null : 'Not found', { status: 404, headers: { 'cache-control': 'no-store' } })
     const headers = {
       'content-type': file[1],
       etag: '"' + file[2] + '"',
@@ -116,8 +126,8 @@ export default {
     if (request.headers.get('if-none-match') === headers.etag) {
       return new Response(null, { status: 304, headers })
     }
-    const bytes = Uint8Array.from(atob(file[0]), (char) => char.charCodeAt(0))
-    return new Response(request.method === 'HEAD' ? null : bytes, { headers })
+    if (request.method === 'HEAD') return new Response(null, { headers })
+    return new Response(bytesOf(url.pathname, file), { headers })
   },
 }
 `,
