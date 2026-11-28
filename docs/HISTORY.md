@@ -1,5 +1,13 @@
 # History
 
+## Same-origin worker package (2026-11-28)
+
+`pnpm build` still emits the Vite client and `dist-server/worker.js`. The
+package step copies that worker to `dist/server/api.js` and embeds the client
+files, including the service worker and ground photographs, under an 8MB raw
+cap. `/verification.json` reads a null provenance module and answers 503.
+The Site id is the existing project and is not published from this tree.
+
 ## Spent resources stay spent (2026-11-28)
 
 Felling, rock breaking and burning append to `removed` and stop at

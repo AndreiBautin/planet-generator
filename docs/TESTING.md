@@ -1,7 +1,10 @@
 # Testing
 
 `pnpm verify` runs typecheck, lint, the dead-code check (`knip`), the format
-check, the tests with coverage, and the build. It gates the pre-push hook (`.githooks/pre-push`) and CI
+check, the tests with coverage, and the build. The build also packages
+`dist/server/index.js` and checks that artifact with `Request` and `Response`.
+`/verification.json` stays 503 until a release gate writes provenance. The
+gate is the pre-push hook (`.githooks/pre-push`) and CI
 (`.github/workflows/ci.yml`), which run the same one command so they cannot
 disagree.
 
