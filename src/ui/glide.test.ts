@@ -225,3 +225,70 @@ describe('over a real mountain range', () => {
     expect(lowest).toBeGreaterThanOrEqual(0.0025 - 1e-9)
   })
 })
+
+describe('a stick held at a place on the screen', () => {
+  const fly = (
+    stick: { readonly x: number; readonly y: number } | undefined,
+    seconds = 2,
+  ): Glide => {
+    let glide = start
+    const frames = Math.round(seconds * 60)
+    for (let frame = 0; frame < frames; frame += 1) glide = advance(glide, 1 / 60, flat, stick)
+    return glide
+  }
+
+  it('does not turn inside the centre zone', () => {
+    const held = fly({ x: 0.1, y: -0.1 })
+    expect(held.yawRate).toBe(0)
+    expect(held.pitchGoal).toBe(0)
+  })
+
+  it('turns with the sign of the offset and is already useful near the centre', () => {
+    const right = fly({ x: 0.2, y: 0 }, 1)
+    const left = fly({ x: -0.2, y: 0 }, 1)
+    expect(right.yawRate).toBeGreaterThan(0.15)
+    expect(left.yawRate).toBeLessThan(-0.15)
+    const down = fly({ x: 0, y: 0.2 }, 1)
+    const up = fly({ x: 0, y: -0.2 }, 1)
+    expect(down.pitchGoal).toBeLessThan(0)
+    expect(up.pitchGoal).toBeGreaterThan(0)
+  })
+
+  it('reaches full strength at half a screen and no more past it', () => {
+    const half = fly({ x: 0.5, y: 0 })
+    const edge = fly({ x: 1, y: 0 })
+    const past = fly({ x: 4, y: 0 })
+    expect(half.yawRate).toBeCloseTo(0.85, 2)
+    expect(edge.yawRate).toBeCloseTo(half.yawRate, 5)
+    expect(past.yawRate).toBeCloseTo(half.yawRate, 5)
+  })
+
+  it('ignores a non-finite offset', () => {
+    const broken = fly({ x: Number.NaN, y: Number.POSITIVE_INFINITY }, 1)
+    expect(broken.yawRate).toBe(0)
+    expect(broken.pitchGoal).toBe(0)
+  })
+
+  it('holds the turn while the point stays put, then settles at the centre', () => {
+    let glide = start
+    for (let frame = 0; frame < 120; frame += 1)
+      glide = advance(glide, 1 / 60, flat, { x: 0.5, y: 0 })
+    const held = glide.yawRate
+    expect(held).toBeGreaterThan(0.8)
+    glide = advance(glide, 1 / 60, flat, { x: 0.5, y: 0 })
+    expect(glide.yawRate).toBeGreaterThan(0.8)
+    for (let frame = 0; frame < 180; frame += 1)
+      glide = advance(glide, 1 / 60, flat, { x: 0, y: 0 })
+    expect(Math.abs(glide.yawRate)).toBeLessThan(0.05)
+  })
+
+  it('matches a flight with no stick when the stick is absent', () => {
+    let plain = start
+    let omitted = start
+    for (let frame = 0; frame < 90; frame += 1) {
+      plain = advance(plain, 1 / 60, flat)
+      omitted = advance(omitted, 1 / 60, flat, undefined)
+    }
+    expect(omitted).toEqual(plain)
+  })
+})

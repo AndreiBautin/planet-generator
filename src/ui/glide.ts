@@ -236,24 +236,38 @@ const follow = (value: number, goal: number, rate: number, step: number): number
  * towards the altitude over the highest ground just ahead, so it rises
  * before a ridge rather than into it.
  */
-export function advance(glide: Glide, seconds: number, ground: Ground): Glide {
+export function advance(
+  glide: Glide,
+  seconds: number,
+  ground: Ground,
+  stick?: { readonly x: number; readonly y: number },
+): Glide {
   if (!(seconds > 0)) return glide
   const step = Math.min(seconds, 0.25)
+  // Position from the centre, in units of half the canvas height.
+  // Rest within 0.10. Full strength at 0.50. Linear between, not squared.
+  const axisOf = (value: number): number => {
+    if (!Number.isFinite(value)) return 0
+    const size = clamp((Math.abs(value) - 0.1) / 0.4, 0, 1)
+    return Math.sign(value) * size || 0
+  }
+  const turning =
+    stick === undefined ? glide.yawRate : follow(glide.yawRate, axisOf(stick.x) * 0.85, 3.5, step)
   // Turn first, by the rate, which then dies away on its own. Nothing
   // else ever turns it: a lean towards land once did, and from the seat it
   // was the aircraft turning for no reason.
-  const turned = flatten(
-    rotate(glide.heading, glide.position, -glide.yawRate * step),
-    glide.position,
-  )
-  const yawRate = glide.yawRate * Math.exp(-YAW_DECAY * step)
+  const turned = flatten(rotate(glide.heading, glide.position, -turning * step), glide.position)
+  const yawRate = stick === undefined ? turning * Math.exp(-YAW_DECAY * step) : turning
   const axis = unit(cross(glide.position, turned))
   const angle = speedOf(glide) * step
   const position = unit(rotate(glide.position, axis, angle))
   const heading = flatten(rotate(turned, axis, angle), position)
   // The nose follows the stick, and the stick drifts back to the middle;
   // the pitch is how fast the altitude changes, as a share of the speed.
-  const pitchGoal = glide.pitchGoal * Math.exp(-LEVEL_RATE * step)
+  const pitchGoal =
+    stick === undefined
+      ? glide.pitchGoal * Math.exp(-LEVEL_RATE * step)
+      : -axisOf(stick.y) * 0.32 || 0
   const pitch = follow(glide.pitch, pitchGoal, PITCH_FOLLOW, step)
   const climb = Math.sin(pitch) * speedOf(glide) * CLIMB_SHARE * step
   const altitude = clamp(
