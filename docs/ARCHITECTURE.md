@@ -184,3 +184,59 @@ and pressing Fly:
   never on the page.
 - A new piece of configuration: `app/config.ts`, with a default, a test and
   a line in `.env.example`.
+
+## On foot: survival and its server
+
+```
+src/
+  game/      pure survival rules: World, commands (act), time (simulate),
+             camp frame, carving field, layout, powers, goals
+  server/    worker.ts: fetch Worker, /api/health and /api/terra/{new,act,simulate}
+```
+
+The browser holds each world (`ui/survival-store.ts`, per seed and dials) and
+the server holds nothing. A request carries the world and one command, or a
+batch of seconds; the server checks it (`parseWorld`, `parseCommand`,
+`parseConditions`, all total and bounded), changes it, and answers. The page
+adopts the answer, saves it and draws it. If the server cannot be reached the
+HUD says so, actions wait, and the last answer stays saved.
+
+From a glide, **Walk here** (`ui/survival.ts`) asks the server to `arrive`:
+a new camp (with its creatures, `game/layout.ts`) or the one within 400 m. The
+camp is a flat metre frame laid at its anchor (`game/frame.ts`); the survivor
+falls from the glide's eye to the ground. `rig.walk` hands the camera to the
+survivor, and `CameraView.onFoot` brings the near plane in.
+
+The body (`ui/walk.ts`) is a capsule of spheres pushed out of one field:
+
+- the drawn ground: `Terrain.drawnGround`, the ray from the planet's
+  centre meeting the finest drawn patch's own triangle (`patchIndex`
+  order), sampled on a quarter-metre grid;
+- carved chunks: 8 m cubes sampled on a 0.5 m grid (`game/carve.ts`),
+  drawn by marching tetrahedra from the same samples, with the ground's
+  fragments cut away inside their boxes (`render/survival/cut.ts`). A dig
+  is a sphere of air applied over the ground's height, so digging into a
+  hillside leaves the hill over it: a tunnel, not only a crater;
+- built pieces (`game/shape.ts` boxes), tree trunks from the drawn forest
+  (`Terrain.treesNear`) and boulders.
+
+Trees are the renderer's own: a tree's id is its rounded direction
+(`treeIdOf`); felling sets its instance size to nought (`fellIn`) on every
+patch that draws it, now and as patches arrive. Rocks, stones and bushes are
+`game/layout.ts` props from the seed's `survival` fork: the same list on the
+page (which draws only those on dry ground) and on the server (which checks a
+harvest against it).
+
+`render/survival/camp-view.ts` draws pieces, props, drops, death bags,
+creatures, fires, ice and carved chunks under the scene's `camp` group (it
+turns with the planet), in weathered materials so nothing is sunlit past the
+terminator. No light is added: fire is emissive and bloomed.
+
+Time: about once a second the page sends `simulate` with the seconds since the
+last batch (at most 12), the seconds flown, the sun's height over the camp,
+the rain, and the trees standing near any fire. The server steps a quarter
+second at a time: hunger, warmth (night, rain, shelter, fire), health, energy
+and flight, creatures (skitters flee, grazers keep their ground, stalkers hunt
+day and night alike and fear fire), fire spreading to wooden pieces and
+reported trees, ice melting, death (a bag of everything carried, recovered
+once), and dawn counting a night survived.

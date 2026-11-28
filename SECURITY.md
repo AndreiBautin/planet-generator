@@ -1,8 +1,10 @@
 # Security
 
-Planet Generator is a static page on GitHub Pages. A planet is made on the
-device from its seed; there is no server of ours, no account, no cookie and
-no request that carries anything about the user. That shapes everything
+Planet Generator is a page and, for on-foot survival, one stateless API
+(`src/server/worker.ts`) on the page's own origin. A planet is made on the
+device from its seed; there is no account, no cookie, no database and no
+request that carries anything about the user beyond the survival world it
+asks to change. That shapes everything
 below: the job is to keep the page from being turned against the person
 viewing it, since there is nothing behind it to steal.
 
@@ -16,6 +18,24 @@ viewing it, since there is nothing behind it to steal.
 
 Nothing is written into the page as HTML: there is no `innerHTML` in `src/`.
 Names and text go in by `textContent`.
+
+## The survival API
+
+| Route                      | Reads                    | Rule                                                                                        |
+| -------------------------- | ------------------------ | ------------------------------------------------------------------------------------------- |
+| `GET /api/health`          | nothing                  | Name, version and limits.                                                                   |
+| `POST /api/terra/new`      | `{ seed }`               | A seven-character seed, or 400.                                                             |
+| `POST /api/terra/act`      | `{ world, at, command }` | `parseWorld` and `parseCommand`: every field typed and ranged, every list capped; else 400. |
+| `POST /api/terra/simulate` | `{ world, conditions }`  | At most 12 seconds, stepped a quarter second at a time; at most 48 trees.                   |
+
+Bodies over 256 kB are refused (413) by the worker, and over 512 kB by the dev
+middleware before it. JSON only, `no-store`, `nosniff`, no CORS headers: the
+page calls its own origin (`connect-src 'self'` already allows it). The
+worker keeps no state, logs nothing, calls nothing outside itself and needs
+no secret. A player can edit their own saved world (it is single-player, with
+no account), so the server checks a world's shape and bounds, not its
+history; the page's claims (where the survivor stands, which drawn tree it
+swings at) are checked for plausibility: inside the camp, within reach.
 
 ## What the page may do
 

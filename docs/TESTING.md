@@ -343,3 +343,25 @@ world for common-shader regressions. Keep the view and time-of-day consistent
 when judging a lighting adjustment; dimming alone does not fix the geometry
 of a material pattern. These are native renderer observations, deliberately
 not represented by source-string assertions or a synthetic CPU image.
+
+## On foot: survival and its server (2026-11-28)
+
+Tested in Node: every command and its refusals (`game/act.test.ts`;
+`game/parse.test.ts` spoils each field of each request and world in turn),
+the simulation's vitals, energy, creatures, fire, ice, death and determinism
+(`game/simulate.test.ts`), the camp frame, the carving field and its mesh
+(vertices on the sampled zero), props, powers and shelter
+(`game/world.test.ts`), the worker's routes, limits and refusals
+(`server/worker.test.ts`), the API client's ordering, offline state and reset
+against the real worker (`ui/survival-api.test.ts`), body physics
+(`ui/walk.test.ts`), aiming and piece snapping (`ui/aim.test.ts`) and the
+rig's on-foot hand-over (`ui/rig.test.ts`). `src/game/**` and
+`src/server/**` have coverage floors of their own.
+
+Not tested, and not seen on screen by this work: the cut shader and carved
+meshes as drawn, the camp's models and materials, the drop and take-off on a
+device, pointer lock and touch controls, frame cost with a camp in view, and
+whether `drawnGround` agrees with the picture at every level of detail,
+stitched edge and arriving patch (it reads the fine vertices; a patch sliding
+in or a stitched edge can be centimetres off for a moment). Native visual
+review is the parent's.

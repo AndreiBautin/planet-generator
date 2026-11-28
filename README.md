@@ -53,6 +53,22 @@ device, so there is nothing to download per world.
 Five kinds of world turn up — temperate, ocean, desert, frozen and volcanic —
 the rarer ones less often, and each has its own name.
 
+## On foot
+
+While flying, **Walk here** (the figure on the right) drops you onto the
+ground below. Bare-handed: strip bushes for fibre and berries, pick up
+stones, fell trees (slowly by hand), then craft an axe, pick and shovel
+(Tab). Build three-metre floors, walls and roofs, a campfire and a bed (2,
+R for the next piece); dig into the ground and fill it again (3);
+telekinesis, fire and ice (4 to 6) and flight (F) draw on one energy store
+and grow stronger and cheaper with use. Hunger is gentle; nights outside are
+cold; some creatures run, some guard their ground, a few hunt. A death
+leaves what you carried where you fell, to be recovered once. **T** takes
+off again.
+
+Progress is kept in this browser, per world. A small server on the same
+origin decides every change (`src/server/worker.ts`). No account.
+
 ## Run it
 
 Double-click **`start-app.bat`** (Windows). It checks for Node and pnpm,

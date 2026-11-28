@@ -174,3 +174,33 @@ describe('the rig between orbit and flight', () => {
     expect(rig.view().blend).toBe(0)
   })
 })
+
+describe('on foot', () => {
+  it('poses the camera from the survivor, ignores gestures, and takes off into a glide where it stood', () => {
+    const clock = fixedClock(0)
+    const rig = createRig(clock, () => () => 1)
+    rig.fly({ position: [0, 0, 1], heading: [1, 0, 0] })
+    flyFor(rig, clock, 3)
+    const eye: [number, number, number] = [0, 0, 1.0043]
+    rig.walk(() => ({ eye, look: [1e-4, 0, 1.0002], up: [0, 0, 1], rush: 0 }))
+    expect(rig.walking()).toBe(true)
+    expect(rig.flying()).toBe(false)
+    const view = rig.view()
+    expect(view.onFoot).toBe(true)
+    expect(view.blend).toBe(1)
+    expect(view.surface?.eye).toEqual(eye)
+    // A drag on the canvas is the survivor's look, not the orbit's.
+    const before = rig.view().orbit
+    rig.gestures.drag(300, 0, 0.1, 800)
+    expect(rig.view().orbit).toEqual(before)
+    rig.takeOff({ position: [0, 0, 1], heading: [1, 0, 0], eye: 1.0043 })
+    expect(rig.walking()).toBe(false)
+    expect(rig.flying()).toBe(true)
+    // It rises from the eye's own height, not from a jump to cruising.
+    clock.advance(1000 / 30)
+    const first = rig.view().surface?.eye ?? [0, 0, 0]
+    expect(Math.hypot(...first)).toBeLessThan(1.0045)
+    expect(Math.hypot(...first)).toBeGreaterThan(1.0041)
+    expect(rig.glideEye()).toBeGreaterThan(1.004)
+  })
+})

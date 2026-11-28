@@ -801,3 +801,64 @@ export function forestWarmers(material: THREE.Material, depth: THREE.Material): 
     return mesh
   })
 }
+
+/**
+ * A drawn tree's name: its place, rounded as `hashOf` rounds it, so the same
+ * tree read from any level's patch has the same id. What survival fells by.
+ */
+function treeIdOf(x: number, y: number, z: number): string {
+  const length = Math.hypot(x, y, z) || 1
+  return `t:${[x, y, z].map((c) => Math.round((c / length) * 2e6).toString(36)).join(':')}`
+}
+
+/** A tree as drawn: where its foot is (planet frame), its height (planet radii), and its id. */
+export interface DrawnTree {
+  readonly id: string
+  readonly foot: readonly [number, number, number]
+  readonly height: number
+}
+
+const lookOf = (mesh: THREE.Mesh): THREE.InterleavedBuffer | undefined => {
+  const attribute = mesh.geometry.getAttribute('treeLook')
+  return attribute instanceof THREE.InterleavedBufferAttribute ? attribute.data : undefined
+}
+
+/**
+ * The trees a patch's mesh draws near its own level's eye: those whose wood
+ * at this level is over their chance (TREE_PLACE with the blend at nought),
+ * at their full size. A felled tree reads as size nought and is skipped.
+ */
+export function drawnTrees(mesh: THREE.Mesh): DrawnTree[] {
+  const data = lookOf(mesh)
+  if (data === undefined) return []
+  const a = data.array as Float32Array
+  const out: DrawnTree[] = []
+  for (let at = 0; at + STRIDE <= a.length; at += STRIDE) {
+    const chance = a[at + 9] ?? 1
+    const fine = a[at + 10] ?? 0
+    const size = a[at + 12] ?? 0
+    if (size <= 0 || fine * 1.15 < chance + 0.04) continue
+    const x = a[at] ?? 0
+    const y = a[at + 1] ?? 0
+    const z = a[at + 2] ?? 0
+    out.push({ id: treeIdOf(x, y, z), foot: [x, y, z], height: size * TREE_HEIGHT })
+  }
+  return out
+}
+
+/** Take the felled trees out of a patch's mesh: drawn at size nought. Says whether any went. */
+export function fellIn(mesh: THREE.Mesh, felled: ReadonlySet<string>): boolean {
+  const data = lookOf(mesh)
+  if (data === undefined || felled.size === 0) return false
+  const a = data.array as Float32Array
+  let changed = false
+  for (let at = 0; at + STRIDE <= a.length; at += STRIDE) {
+    if ((a[at + 12] ?? 0) <= 0) continue
+    if (felled.has(treeIdOf(a[at] ?? 0, a[at + 1] ?? 0, a[at + 2] ?? 1))) {
+      a[at + 12] = 0
+      changed = true
+    }
+  }
+  if (changed) data.needsUpdate = true
+  return changed
+}

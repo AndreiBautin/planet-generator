@@ -47,6 +47,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const request = event.request
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return
+  // The survival API answers live or not at all: never from a cache.
+  if (new URL(request.url).pathname.includes('/api/')) return
 
   if (request.mode === 'navigate') {
     // Any ?seed= is the same page: the planet is made on the device, so the

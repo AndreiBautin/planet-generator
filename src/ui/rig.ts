@@ -13,6 +13,7 @@ import {
   poseOf,
   startGlide,
   steer,
+  type Pose,
   stillGlide,
   type Glide,
   type Ground,
@@ -108,6 +109,21 @@ export interface Rig {
   readonly dolly: (distance: number, ms: number) => void
   /** Told when a hand keeps zooming out past the farthest orbit: asking to see the system. */
   readonly onBeyond: (listener: () => void) => void
+  /**
+   * On foot: the camera is a survivor's eye, posed by `eye` once a frame
+   * (survival.ts steps its body there). The orbit and glide wait; gestures
+   * on the canvas are the survivor's, not theirs. Nothing to stand down.
+   */
+  readonly walk: (eye: (() => Pose) | undefined) => void
+  readonly walking: () => boolean
+  /** Off the ground into a glide from where the survivor is, the eye where it is. */
+  readonly takeOff: (from: {
+    readonly position: Vec3
+    readonly heading: Vec3
+    readonly eye: number
+  }) => void
+  /** How far from the centre a glide's eye is now, if gliding. */
+  readonly glideEye: () => number | undefined
 }
 
 type Hold = 'frame' | 'still'
@@ -221,7 +237,12 @@ export function createRig(clock: Clock, ground: () => Ground): Rig {
     }
   }
 
+  let foot: (() => Pose) | undefined
   const view = (): CameraView => {
+    if (foot !== undefined) {
+      last = clock.now()
+      return { orbit, surface: foot(), blend: 1, onFoot: true }
+    }
     const now = clock.now()
     // Held, nothing moves on: no coast, no flight, no tour.
     const seconds = held === undefined ? (now - last) / 1000 : 0
@@ -287,10 +308,12 @@ export function createRig(clock: Clock, ground: () => Ground): Rig {
 
   const gestures: GestureHandlers = {
     grab: () => {
+      if (foot !== undefined) return
       takeOver()
       if (!steersGlide(flight)) orbit = grab(orbit)
     },
     drag: (dx, dy, seconds, height) => {
+      if (foot !== undefined) return
       if (held === 'frame' && glide !== undefined) {
         // Composing, a drag turns the view where it stands and tilts it up or down.
         const h = Math.max(1, height)
@@ -302,10 +325,12 @@ export function createRig(clock: Clock, ground: () => Ground): Rig {
       else orbit = drag(orbit, dx, dy, seconds, height)
     },
     release: (sinceMove) => {
+      if (foot !== undefined) return
       if (!steersGlide(flight)) orbit = release(orbit, sinceMove)
     },
     // Height is not the tour's to choose, so a pinch changes it without taking over.
     pinch: (factor) => {
+      if (foot !== undefined) return
       if (held === 'frame' && glide !== undefined) {
         glide = stillGlide(pinchGlide(glide, factor), groundNow(), undefined, glide.pitch)
         return
@@ -317,6 +342,7 @@ export function createRig(clock: Clock, ground: () => Ground): Rig {
       }
     },
     wheel: (deltaY) => {
+      if (foot !== undefined) return
       if (held === 'frame' && glide !== undefined) {
         const nearer = pinchGlide(glide, Math.exp(-deltaY * 0.0015))
         glide = stillGlide(nearer, groundNow(), undefined, glide.pitch)
@@ -372,6 +398,7 @@ export function createRig(clock: Clock, ground: () => Ground): Rig {
       surfaced = listener
     },
     cut: () => {
+      foot = undefined
       comeUp(false)
       rising = undefined
       setTouring(false)
@@ -433,6 +460,28 @@ export function createRig(clock: Clock, ground: () => Ground): Rig {
     onBeyond: (listener) => {
       beyond = listener
     },
+    walk: (eye) => {
+      foot = eye
+      if (eye === undefined) return
+      setTouring(false)
+      comeUp(false)
+      rising = undefined
+      glide = undefined
+      held = undefined
+      flight = ORBITING
+    },
+    walking: () => foot !== undefined,
+    takeOff: (from) => {
+      foot = undefined
+      rising = undefined
+      const floor = groundNow()(from.position)
+      const start = startGlide(from.position, from.heading, groundNow())
+      // At the height it is at: no settling up or down in the first moments.
+      const altitude = clamp(from.eye - floor, MIN_ALTITUDE, MAX_ALTITUDE)
+      glide = { ...start, altitude, eye: Math.max(from.eye, floor + 0.0025) }
+      flight = { mode: 'gliding', since: clock.now(), from: 1 }
+    },
+    glideEye: () => (glide !== undefined && steersGlide(flight) ? glide.eye : undefined),
     place: (spot) => {
       setTouring(false)
       if (spot.kind === 'glide') {

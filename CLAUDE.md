@@ -146,7 +146,8 @@ decision, in the commit message.
 - **An oasis is drawn only on gentle ground** (`oasisFits`, deserts.ts):
   a flat pool and draped bank on a cliff stood up the face. Measure the
   drawn ground (`groundRadiusAt`); do not move or flatten the generation.
-- **Nothing roams** (`SCENERY.wildlife` false): `composeWildlife`
+- **Nothing roams in the scenery** (`SCENERY.wildlife` false; survival's
+  camp creatures are separate, server-simulated, drawn only in a camp): `composeWildlife`
   (`render/wildlife.ts`) makes no birds, herds or fish, so none is added,
   updated or warmed. Their generation and pins stay. Kelp, reefs, marine
   snow and weather are not wildlife and stay. With `built` on:
@@ -265,15 +266,56 @@ decision, in the commit message.
 - **Links are parsed totally** (`app/link.ts`, fuzzed): a garbled or
   out-of-range part opens the plain planet. A glide link under 4‰ altitude
   is refused and opens in orbit — silently.
-- **Only `ui/atlas-store.ts` touches `localStorage`** (lint); the atlas is
-  read as `unknown`, pictures must be base64 JPEG.
+- **Only `ui/atlas-store.ts` and `ui/survival-store.ts` touch
+  `localStorage`** (lint); both read as `unknown` through total parsers;
+  atlas pictures must be base64 JPEG.
 - **The rail is one flex column**; a mode hides a button with
   `display: none`. No per-mode offsets. Five dock buttons fit 375 px; a
   sixth needs a different layout. Sheets use `showSheet`/`hideSheet`;
   sliders need `refreshSliders()` after a programmatic value.
-- **This is the planet and the glide.** A game layer was built and reverted
-  on request; it lives on the `expedition` branch. Nothing from it comes
-  back as a default-UI feature.
+- **The planet and the glide stay first.** Orbit, Fly, Tour and every
+  panel work as before; on-foot survival is entered only from a glide
+  (Walk here) and left by taking off. The old `expedition` branch is not
+  its source and nothing from it is restored. The survival direction was
+  asked for explicitly (2026-11-28) and supersedes the earlier rule that
+  this was only the planet and the glide.
+
+## On foot: survival and its server (2026-11-28)
+
+- **The server decides; the browser keeps.** `src/server/worker.ts` is a
+  stateless fetch Worker over `src/game/` (pure, Node-tested). Every
+  change to a survivor's world (harvest, craft, build, dig, powers,
+  sleep, death, time) is `act` or `simulate` there. The page never
+  changes a `World` itself; it adopts answers (`survival-api.ts`).
+- **A request's world is read when it is sent, and answers are adopted
+  in order** (`createApi`). Capturing the world at click time let two
+  quick presses spend one log twice. `api.reset()` on a ground change
+  drops answers still in flight.
+- **Bounded everything**: `MAX_BODY`, `LIMITS`, `MAX_BATCH` seconds per
+  simulation, `MAX_CHUNKS` carved chunks (the ground shader's cut array).
+  A malformed or oversized request is refused whole, never mended.
+- **`game/` imports only itself, `generation/` and `shared/`; `server/`
+  never imports the renderer or the page** (lint). Survival randomness
+  is `rng.fork('survival')` or a hash of seed and tick: no pin moved.
+- **Collision is the drawn ground**: `Terrain.drawnGround` intersects the
+  finest drawn patch's own triangle; carved chunks collide with the same
+  samples `meshChunk` draws; pieces with `game/shape.ts` boxes. Do not
+  collide on foot with `groundRadiusAt`: it is not what is drawn.
+- **Dug ground is a cut plus a mesh**: `survival/cut.ts` discards ground
+  fragments (colour and shadow) inside carved chunk boxes, by uniform;
+  no attribute was added. The carved mesh has its own simpler material.
+- **Felled trees are size nought in the instance buffer** (`fellIn`), by
+  id from the tree's rounded direction (`treeIdOf`), applied to patches
+  as they arrive.
+- **On foot the near plane is 2e-5** (`CameraView.onFoot`); a metre is
+  `METRE` (1e-4) planet radii. A camp is a flat frame (`game/frame.ts`)
+  whose heights are measured along its own columns.
+- **Saves are `ui/survival-store.ts` only** (lint), keyed by seed and
+  dials; an unreadable save is left untouched and survival refuses to
+  start rather than overwrite it.
+- **Port 5185 serves the API too**: the `terra-api` plugin in
+  `vite.config.ts` runs the same worker under dev (`ssrLoadModule`) and
+  preview (`dist-server/worker.js`). `pnpm build` makes both bundles.
 
 ## Traps
 

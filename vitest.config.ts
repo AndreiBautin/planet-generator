@@ -39,6 +39,8 @@ export default defineConfig({
         'src/generation/**',
         'src/app/**',
         'src/shared/**',
+        'src/game/**',
+        'src/server/**',
         ...testedFilesIn(['src/render', 'src/ui']),
       ],
       exclude: ['**/*.test.ts', '**/*.fuzz.test.ts'],
@@ -48,6 +50,9 @@ export default defineConfig({
         'src/generation/**': { lines: 93, functions: 94, branches: 75 },
         'src/app/**': { lines: 96, functions: 92, branches: 94 },
         'src/shared/**': { lines: 95, functions: 95 },
+        // Survival's rules and its server: what the world becomes is decided here.
+        'src/game/**': { lines: 90, functions: 90, branches: 70 },
+        'src/server/**': { lines: 90, functions: 90 },
         'src/{render,ui}/**': { lines: 65, functions: 63 },
       },
     },

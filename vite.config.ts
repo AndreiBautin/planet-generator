@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { fileURLToPath, URL } from 'node:url'
+import { existsSync, readFileSync } from 'node:fs'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { fileURLToPath, pathToFileURL, URL } from 'node:url'
 
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, type Connect, type Plugin } from 'vite'
 
 /**
  * Port 5185, pinned and strict. LiftOS takes 5184; a framework default
@@ -41,7 +42,7 @@ const PUBLIC_FILES = [
 function serviceWorker(): Plugin {
   return {
     name: 'planet-service-worker',
-    apply: 'build',
+    apply: (_config, env) => env.command === 'build' && env.isSsrBuild !== true,
     generateBundle(_options, bundle) {
       const files = ['./', 'index.html', ...PUBLIC_FILES, ...Object.keys(bundle)]
         .filter((file) => !file.endsWith('.map'))
@@ -89,6 +90,95 @@ function strictPolicy(): Plugin {
   }
 }
 
+/** What a fetch-style Worker module exports: `src/server/worker.ts`. */
+interface FetchWorker {
+  readonly fetch: (request: Request) => Promise<Response>
+}
+
+/** The largest request body passed on; the worker refuses past its own, smaller cap. */
+const API_BODY_LIMIT = 512 * 1024
+
+/**
+ * Terra's API on the app's own port: `/api/*` handed to the same Worker
+ * module the deploy runs, so the page always talks to its own origin. The
+ * dev server loads the source through Vite (`ssrLoadModule`); preview loads
+ * the built bundle from `dist-server/`.
+ */
+function api(load: () => Promise<FetchWorker>): Connect.NextHandleFunction {
+  return (req: IncomingMessage, res: ServerResponse, next: Connect.NextFunction) => {
+    if (req.url === undefined || !req.url.startsWith('/api/')) {
+      next()
+      return
+    }
+    const chunks: Buffer[] = []
+    let size = 0
+    let refused = false
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length
+      if (size > API_BODY_LIMIT) {
+        refused = true
+        res.statusCode = 413
+        res.end()
+        req.destroy()
+        return
+      }
+      chunks.push(chunk)
+    })
+    req.on('end', () => {
+      if (refused) return
+      const headers = new Headers()
+      for (const [name, value] of Object.entries(req.headers)) {
+        if (typeof value === 'string') headers.set(name, value)
+      }
+      const method = req.method ?? 'GET'
+      const request = new Request(`http://localhost${req.url ?? '/'}`, {
+        method,
+        headers,
+        ...(method === 'GET' || method === 'HEAD' ? {} : { body: Buffer.concat(chunks) }),
+      })
+      load()
+        .then((worker) => worker.fetch(request))
+        .then(async (response) => {
+          res.statusCode = response.status
+          response.headers.forEach((value, name) => {
+            res.setHeader(name, value)
+          })
+          res.end(Buffer.from(await response.arrayBuffer()))
+        })
+        .catch(() => {
+          res.statusCode = 502
+          res.end()
+        })
+    })
+  }
+}
+
+function terraApi(): Plugin {
+  return {
+    name: 'terra-api',
+    configureServer(server) {
+      server.middlewares.use(
+        api(async () => {
+          const module = await server.ssrLoadModule('/src/server/worker.ts')
+          return module.default as FetchWorker
+        }),
+      )
+    },
+    configurePreviewServer(server) {
+      const built = fileURLToPath(new URL('./dist-server/worker.js', import.meta.url))
+      server.middlewares.use(
+        api(async () => {
+          if (!existsSync(built)) throw new Error('dist-server/worker.js not built')
+          const module = (await import(/* @vite-ignore */ pathToFileURL(built).href)) as {
+            default: FetchWorker
+          }
+          return module.default
+        }),
+      )
+    },
+  }
+}
+
 export default defineConfig({
   // GitHub Pages serves the app from /planet-generator/; the deploy sets
   // BASE_PATH, and everywhere else it is served from the root.
@@ -117,5 +207,5 @@ export default defineConfig({
     },
   },
   worker: { format: 'es' },
-  plugins: [serviceWorker(), strictPolicy()],
+  plugins: [serviceWorker(), strictPolicy(), terraApi()],
 })

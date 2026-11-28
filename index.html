@@ -567,6 +567,234 @@
       .systeming .clip {
         display: none;
       }
+      /* Walk here: only while flying. On foot, the page is the survivor's. */
+      .walk-here {
+        display: none;
+        place-items: center;
+      }
+      .flying .walk-here {
+        display: grid;
+      }
+      .postcarding .walk-here,
+      .systeming .walk-here,
+      .touring .walk-here {
+        display: none;
+      }
+      .walking .dock,
+      .walking .rail,
+      .walking .hint,
+      .walking .title {
+        display: none;
+      }
+      .walking canvas {
+        cursor: crosshair;
+      }
+      .survival {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--ink);
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+      }
+      .survival[hidden] {
+        display: none;
+      }
+      .survival button {
+        pointer-events: auto;
+        font: inherit;
+        color: var(--ink);
+        background: var(--glass-strong);
+        border: 1px solid var(--edge);
+        border-radius: var(--radius-small);
+        padding: 6px 10px;
+        cursor: pointer;
+      }
+      .sv-cross {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 14px;
+        height: 14px;
+        margin: -7px 0 0 -7px;
+        border: 1.5px solid rgba(255, 255, 255, 0.75);
+        border-radius: 50%;
+      }
+      .sv-vitals {
+        position: absolute;
+        left: var(--gutter);
+        top: max(16px, env(safe-area-inset-top));
+        display: grid;
+        gap: 5px;
+        width: 180px;
+      }
+      .sv-meter {
+        position: relative;
+        height: 14px;
+        background: var(--glass-strong);
+        border-radius: 7px;
+        overflow: hidden;
+      }
+      .sv-meter span {
+        position: absolute;
+        inset: 0 auto 0 0;
+        background: var(--tint, var(--accent));
+        opacity: 0.75;
+      }
+      .sv-meter i {
+        position: relative;
+        padding-left: 8px;
+        font-style: normal;
+        line-height: 14px;
+      }
+      .sv-prompt {
+        position: absolute;
+        left: 50%;
+        top: calc(50% + 22px);
+        transform: translateX(-50%);
+        margin: 0;
+        white-space: nowrap;
+      }
+      .sv-slots {
+        position: absolute;
+        left: 50%;
+        bottom: max(18px, env(safe-area-inset-bottom));
+        transform: translateX(-50%);
+        display: flex;
+        gap: 6px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .sv-slots button[aria-pressed='true'] {
+        border-color: var(--accent);
+        color: var(--accent);
+        background: var(--accent-soft);
+      }
+      .sv-pack {
+        position: absolute;
+        left: 50%;
+        bottom: max(62px, calc(env(safe-area-inset-bottom) + 44px));
+        transform: translateX(-50%);
+        margin: 0;
+        white-space: nowrap;
+      }
+      .sv-side {
+        position: absolute;
+        right: var(--gutter);
+        top: max(16px, env(safe-area-inset-top));
+        width: min(260px, 44vw);
+        display: grid;
+        gap: 8px;
+        justify-items: end;
+        text-align: right;
+      }
+      .sv-side p,
+      .sv-goals {
+        margin: 0;
+      }
+      .sv-goals {
+        list-style: none;
+        padding: 0;
+      }
+      .sv-goals li[data-done='true'] {
+        color: var(--dim);
+        text-decoration: line-through;
+      }
+      .sv-goals li[data-optional='true'] {
+        color: var(--faint);
+      }
+      .sv-server[data-status='offline'] {
+        color: #ffb27a;
+      }
+      .sv-buttons {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+      .sv-help {
+        color: var(--faint);
+        font-size: 11px;
+      }
+      .sv-craft {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        pointer-events: auto;
+        background: var(--glass-strong);
+        border: 1px solid var(--edge);
+        border-radius: var(--radius);
+        padding: 14px;
+        display: grid;
+        gap: 6px;
+        min-width: 260px;
+      }
+      .sv-dead {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 12px;
+        background: rgba(40, 0, 0, 0.45);
+        pointer-events: auto;
+        font-size: 15px;
+      }
+      .sv-dead[hidden],
+      .sv-craft[hidden] {
+        display: none;
+      }
+      .sv-touch {
+        display: none;
+      }
+      @media (pointer: coarse) {
+        .sv-touch {
+          display: block;
+        }
+        .sv-help {
+          display: none;
+        }
+        .sv-pad {
+          position: absolute;
+          left: var(--gutter);
+          bottom: 90px;
+          width: 120px;
+          height: 120px;
+          border-radius: 50%;
+          background: var(--glass);
+          border: 1px solid var(--edge);
+          pointer-events: auto;
+          touch-action: none;
+        }
+        .sv-pad span {
+          position: absolute;
+          left: 40px;
+          top: 40px;
+          width: 40px;
+          height: 40px;
+          border-radius: 50%;
+          background: var(--glass-strong);
+        }
+        #sv-t-use,
+        #sv-t-jump,
+        #sv-t-fly {
+          position: absolute;
+          right: var(--gutter);
+          padding: 14px 16px;
+        }
+        #sv-t-use {
+          bottom: 150px;
+        }
+        #sv-t-jump {
+          bottom: 96px;
+        }
+        #sv-t-fly {
+          bottom: 42px;
+        }
+      }
       /* Under the sea: only while flying, below the clip. */
       .dive {
         display: none;
@@ -1720,7 +1948,57 @@
           />
         </svg>
       </button>
+      <button
+        type="button"
+        class="walk-here"
+        id="walk-here"
+        data-tip="Walk here"
+        aria-label="Drop down and walk here"
+      >
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <circle cx="12" cy="5" r="2" fill="none" stroke="currentColor" stroke-width="1.6" />
+          <path
+            d="M12 7.5v6M12 13.5l-3 6M12 13.5l3 6M8 10.5l4-1.5 4 1.5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
     </nav>
+    <section class="survival" id="survival" hidden aria-label="On foot">
+      <div class="sv-cross" aria-hidden="true"></div>
+      <div class="sv-vitals" id="sv-vitals"></div>
+      <p class="sv-prompt" id="sv-prompt" aria-live="polite"></p>
+      <ol class="sv-slots" id="sv-slots" aria-label="Hands, tools and powers"></ol>
+      <p class="sv-pack" id="sv-pack"></p>
+      <div class="sv-side">
+        <p class="sv-server" id="sv-server"></p>
+        <ul class="sv-goals" id="sv-goals" aria-label="Goals"></ul>
+        <div class="sv-buttons">
+          <button type="button" id="sv-craft-button">Craft · Tab</button>
+          <button type="button" id="sv-eat">Eat · Q</button>
+          <button type="button" id="sv-takeoff">Take off · T</button>
+        </div>
+        <p class="sv-help" id="sv-help">
+          Click to look · WASD move · Space jump/rise · Shift run · F fly · 1–6 choose · click use ·
+          right-click undo/place · R turn piece · E pick up
+        </p>
+      </div>
+      <section class="sv-craft" id="sv-craft" hidden aria-label="Craft"></section>
+      <div class="sv-dead" id="sv-dead" hidden>
+        <p id="sv-dead-text">You fell. What you carried lies where you fell.</p>
+        <button type="button" id="sv-wake">Wake</button>
+      </div>
+      <div class="sv-touch" id="sv-touch" aria-hidden="true">
+        <div class="sv-pad" id="sv-pad"><span></span></div>
+        <button type="button" id="sv-t-use">Use</button>
+        <button type="button" id="sv-t-jump">Jump</button>
+        <button type="button" id="sv-t-fly">Fly</button>
+      </div>
+    </section>
     <div class="postcard" id="postcard" hidden>
       <div class="postcard-frame" id="postcard-frame" aria-hidden="true">
         <div class="postcard-grain" id="postcard-grain"></div>

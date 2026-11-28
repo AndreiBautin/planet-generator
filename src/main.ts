@@ -42,6 +42,7 @@ import { attachAtlas, pictureOf } from '@/ui/atlas-panel'
 import { attachMap, bearingOf } from '@/ui/map-panel'
 import type { WorldMap } from '@/generation/world-map'
 import { loadAtlas, saveAtlas } from '@/ui/atlas-store'
+import { attachSurvival } from '@/ui/survival'
 
 /**
  * The composition root: read config, settle the seed, start the scene and
@@ -150,6 +151,7 @@ const scene = startScene(canvas, clock, rig.view, {
  * the sea rises a notch would be a show nobody asked for.
  */
 const show = async (born: boolean): Promise<void> => {
+  survival.standDown()
   const next = createPlanet(seed, dials)
   planet = next
   // The drainage map from a worker, so the first question of where the
@@ -167,7 +169,38 @@ const show = async (born: boolean): Promise<void> => {
   document.body.classList.remove('forming', 'booting')
   logger.info('planet.shown', { seed, kind: next.kind })
   remember(next)
+  survival.planetShown()
 }
+
+/**
+ * On foot (ui/survival.ts): from a glide, drop to the drawn ground and live
+ * there, the camp's server deciding what changes and this browser keeping it.
+ */
+const survival = attachSurvival({
+  canvas,
+  clock,
+  rig,
+  surface: scene.surface,
+  sunInPlanet: () => scene.sunInPlanet(),
+  turn: () => scene.turn(),
+  setTurn: (turn) => {
+    scene.setTurn(turn)
+  },
+  planet: () => planet,
+  dials: () =>
+    JSON.stringify(dials) === JSON.stringify(DEFAULT_DIALS) ? '' : Object.values(dials).join('_'),
+  apiBase: document.baseURI,
+  tell: (message) => {
+    hud.toast(message)
+  },
+  onWalking: (walking) => {
+    hud.flying(!walking)
+  },
+})
+document.getElementById('walk-here')?.addEventListener('click', () => {
+  letGo()
+  survival.drop()
+})
 
 const hud = attachHud({
   onNew: () => {
@@ -541,6 +574,8 @@ function takePicture(): void {
 
 // What each key does is decided in ui/keys.ts, purely; this only carries it out.
 window.addEventListener('keydown', (event) => {
+  // On foot the keys are the survivor's (ui/survival.ts).
+  if (survival.active()) return
   const action = keyAction(event.key, {
     open: mapPanel.isOpen()
       ? 'map'

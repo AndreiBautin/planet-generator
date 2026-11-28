@@ -5,10 +5,12 @@ import type { Planet } from '@/generation/planet'
 import type { Builder } from '../builder'
 import {
   childrenOf,
+  faceCoordinates,
   keyOf,
   neighboursOf,
   parentOf,
   patchAngle,
+  patchAt,
   ROOTS,
   type PatchKey,
   type Vec3,
@@ -16,7 +18,10 @@ import {
 import { aheadOf, ancestorAt, centreOf, selectLeaves, type LodParams, type ViewCone } from './lod'
 import {
   disposeTrees,
+  drawnTrees,
+  fellIn,
   forestFor,
+  type DrawnTree,
   setTreeDetail,
   TREE_DETAIL_REACH,
   forestWarmers,
@@ -99,6 +104,8 @@ export class Terrain {
   private readonly treeMaterial: THREE.Material
   private readonly treeDepth: THREE.Material
   private readonly forest = new VisibleGroup()
+  /** Trees taken down by a survivor (fell): never drawn again on this world. */
+  private readonly felled = new Set<string>()
   /** How far a coarser edge bends the vertices in from it, by rows from the edge (see `stitch`). */
   private readonly stitchFalloff: Float32Array
 
@@ -483,6 +490,119 @@ export class Terrain {
     return false
   }
 
+  /**
+   * The ground as drawn under a direction: the radius where the finest patch
+   * on screen there meets the ray from the centre, on that patch's own
+   * triangle, so whatever stands on it stands on exactly what is seen. With
+   * the level of that patch; nothing if no patch there is drawn yet.
+   *
+   * The fine vertices, not the blend to the parent: near the eye, where
+   * this is asked, the blend is nought (terrainMorphAt). A patch still
+   * sliding in, or an edge bent to a coarser neighbour, is a few
+   * centimetres off for a moment.
+   */
+  drawnGround(
+    direction: Vec3,
+  ): { readonly radius: number; readonly level: number; readonly colour: Vec3 } | undefined {
+    const drawn = this.lastDrawn
+    if (drawn === undefined) return undefined
+    const { u, v } = faceCoordinates(direction)
+    const segments = this.options.segments
+    const side = segments + 1
+    for (let level = this.options.maxLevel; level >= 0; level -= 1) {
+      const key = patchAt(direction, level)
+      const name = keyOf(key)
+      if (!drawn.has(name)) continue
+      const mesh = this.entries.get(name)?.whole[0]
+      if (!(mesh instanceof THREE.Mesh)) continue
+      const geometry = mesh.geometry as THREE.BufferGeometry
+      const p = geometry.getAttribute('position').array as Float32Array
+      const colours = geometry.getAttribute('color').array as Float32Array
+      const cells = 2 ** level
+      const gx = (((u + 1) / 2) * cells - key.x) * segments
+      const gy = (((v + 1) / 2) * cells - key.y) * segments
+      const i = Math.min(segments - 1, Math.max(0, Math.floor(gx)))
+      const j = Math.min(segments - 1, Math.max(0, Math.floor(gy)))
+      const fx = gx - i
+      const fy = gy - j
+      const a = j * side + i
+      const b = a + 1
+      const c = a + side
+      const d = c + 1
+      // The patch's two triangles a square, (a, b, c) and (b, d, c): patchIndex.
+      const tri = fx + fy <= 1 ? [a, b, c] : [b, d, c]
+      const corner = (n: number): Vec3 => [p[n * 3] ?? 0, p[n * 3 + 1] ?? 0, p[n * 3 + 2] ?? 0]
+      const [A, B, C] = tri.map(corner) as [Vec3, Vec3, Vec3]
+      const e1 = [B[0] - A[0], B[1] - A[1], B[2] - A[2]]
+      const e2 = [C[0] - A[0], C[1] - A[1], C[2] - A[2]]
+      const n = [
+        (e1[1] ?? 0) * (e2[2] ?? 0) - (e1[2] ?? 0) * (e2[1] ?? 0),
+        (e1[2] ?? 0) * (e2[0] ?? 0) - (e1[0] ?? 0) * (e2[2] ?? 0),
+        (e1[0] ?? 0) * (e2[1] ?? 0) - (e1[1] ?? 0) * (e2[0] ?? 0),
+      ]
+      const along =
+        (n[0] ?? 0) * direction[0] + (n[1] ?? 0) * direction[1] + (n[2] ?? 0) * direction[2]
+      if (Math.abs(along) < 1e-12) continue
+      const radius = ((n[0] ?? 0) * A[0] + (n[1] ?? 0) * A[1] + (n[2] ?? 0) * A[2]) / along
+      const w = tri[0] ?? a
+      return {
+        radius,
+        level,
+        colour: [colours[w * 3] ?? 0.4, colours[w * 3 + 1] ?? 0.4, colours[w * 3 + 2] ?? 0.4],
+      }
+    }
+    return undefined
+  }
+
+  /** The trees drawn within `reach` radians of a direction, from the patches at the trees' own level. */
+  treesNear(direction: Vec3, reach: number): DrawnTree[] {
+    const out: DrawnTree[] = []
+    const span = patchAngle(TREE_LEVEL)
+    for (const entry of this.entries.values()) {
+      if (entry.key.level !== TREE_LEVEL || entry.trees.length === 0) continue
+      const centre = centreOf(entry.key)
+      const gap = Math.acos(
+        Math.min(1, centre[0] * direction[0] + centre[1] * direction[1] + centre[2] * direction[2]),
+      )
+      if (gap > span + reach) continue
+      for (const mesh of entry.trees) {
+        for (const tree of drawnTrees(mesh)) {
+          const length = Math.hypot(...tree.foot) || 1
+          const cos =
+            (tree.foot[0] * direction[0] +
+              tree.foot[1] * direction[1] +
+              tree.foot[2] * direction[2]) /
+            length
+          if (Math.acos(Math.min(1, cos)) < reach) out.push(tree)
+        }
+      }
+    }
+    return out
+  }
+
+  /** Trees felled for good: drawn at size nought now and in every patch that arrives later. */
+  fell(ids: Iterable<string>): void {
+    const fresh = new Set<string>()
+    for (const id of ids) {
+      if (!this.felled.has(id)) {
+        this.felled.add(id)
+        fresh.add(id)
+      }
+    }
+    if (fresh.size === 0) return
+    // Only the patches round each new one: a tree's id is its place.
+    const places = [...fresh].map(treePlace).filter((p): p is Vec3 => p !== undefined)
+    for (const entry of this.entries.values()) {
+      if (entry.trees.length === 0) continue
+      const centre = centreOf(entry.key)
+      const reach = Math.cos(patchAngle(entry.key.level) * 1.2)
+      const near = places.some(
+        (p) => centre[0] * p[0] + centre[1] * p[1] + centre[2] * p[2] > reach,
+      )
+      if (near) for (const mesh of entry.trees) fellIn(mesh, fresh)
+    }
+  }
+
   dispose(): void {
     this.disposed = true
     for (const entry of this.entries.values()) {
@@ -533,6 +653,7 @@ export class Terrain {
             this.treeDepth,
             this.options.trees,
           )
+          for (const mesh of entry.trees) fellIn(mesh, this.felled)
           for (const mesh of entry.trees) {
             mesh.visible = false
             this.forest.add(mesh)
@@ -793,4 +914,16 @@ function free(node: THREE.Group): void {
       if (geometry instanceof THREE.BufferGeometry) geometry.dispose()
     }
   })
+}
+
+/** Where a tree's id says it stands, as a unit direction (forest.ts `treeIdOf`). */
+function treePlace(id: string): Vec3 | undefined {
+  const parts = id
+    .slice(2)
+    .split(':')
+    .map((n) => parseInt(n, 36))
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return undefined
+  const [x = 0, y = 0, z = 0] = parts
+  const length = Math.hypot(x, y, z) || 1
+  return [x / length, y / length, z / length]
 }

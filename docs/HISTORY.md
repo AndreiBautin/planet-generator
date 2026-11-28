@@ -3271,3 +3271,33 @@ morph, using that value for both vertex lift and fragment bump. Terrain,
 seed generation, other worlds' materials and the shared post grade are
 unchanged. This is still prescribed material flow and local renewal, without
 a mass/heat solver, cooling history or accumulated new rock.
+
+### On foot: survival, powers and a server (2026-11-28)
+
+Asked for explicitly after a full questionnaire: from flying, drop into a
+light survival game on the exact planet, with a real bounded backend and
+browser-only saves. This supersedes the earlier "the planet and the glide"
+rule for this one entry point; orbit, glide and tour are unchanged.
+
+Decisions: the server is stateless and authoritative over a world the browser
+holds, so there is no account or database, and a reload cannot duplicate
+anything (the save is the last answer). Collision reads the drawn patches'
+own triangles rather than `groundRadiusAt`, because the two differ by river
+carving and coarse-mesh offsets. Dug ground cannot be a heightfield (tunnels),
+so it is a sampled field in 8 m chunks drawn by marching tetrahedra, with the
+drawn ground cut away inside carved boxes by a uniform array: the ground's
+vertex shader has no attribute to spare. Felling sets a drawn tree's instance
+size to nought, by an id taken from its place.
+
+Found while building: an API client that captured the world at click time let
+two queued requests spend the same log twice; requests now read the world when
+sent and adopt answers in order. Take-off first jumped the eye 23 m to the
+glide's clearance; the survivor now climbs to 42 m and the glide starts at
+that height.
+
+Limits: a camp is 160 m across, four per world; at most 24 chunks carved per
+camp; creatures move on the server in x and z only and are placed on the
+drawn ground by the page; inland rivers and lakes are wadeable beds (only the
+sea floats a body, and a molten sea is crust); the carved mesh does not wear
+the ground's photographs; nothing here has been looked at on screen by this
+work.

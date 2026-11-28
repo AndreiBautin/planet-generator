@@ -49,6 +49,46 @@ const appBoundary = {
   ],
 }
 
+const gameBoundary = {
+  patterns: [
+    {
+      group: [
+        'three',
+        'three/*',
+        '@/render/*',
+        '@/ui/*',
+        '@/app/*',
+        '@/server/*',
+        '../render/*',
+        '../ui/*',
+        '../app/*',
+        '../server/*',
+      ],
+      message:
+        'game/ is the survival rules, run by the server and read by the page: pure, tested in Node. It may use generation/ and shared/ only.',
+    },
+  ],
+}
+
+const serverBoundary = {
+  patterns: [
+    {
+      group: [
+        'three',
+        'three/*',
+        '@/render/*',
+        '@/ui/*',
+        '@/app/*',
+        '../render/*',
+        '../ui/*',
+        '../app/*',
+      ],
+      message:
+        'server/ is a stateless fetch Worker over game/: no renderer, no DOM, no page state.',
+    },
+  ],
+}
+
 const sharedBoundary = {
   patterns: [
     {
@@ -84,7 +124,7 @@ const ambient = [
 ]
 
 export default tseslint.config(
-  { ignores: ['dist', 'coverage', 'node_modules'] },
+  { ignores: ['dist', 'dist-server', 'coverage', 'node_modules'] },
   {
     files: ['**/*.ts', 'eslint.config.js'],
     extends: [js.configs.recommended, ...tseslint.configs.strictTypeChecked],
@@ -112,7 +152,7 @@ export default tseslint.config(
         'error',
         {
           name: 'localStorage',
-          message: 'Browser storage lives in one place: ui/atlas-store.ts.',
+          message: 'Browser storage lives in ui/atlas-store.ts and ui/survival-store.ts only.',
         },
       ],
       'no-restricted-properties': [
@@ -120,7 +160,7 @@ export default tseslint.config(
         {
           object: 'window',
           property: 'localStorage',
-          message: 'Browser storage lives in one place: ui/atlas-store.ts.',
+          message: 'Browser storage lives in ui/atlas-store.ts and ui/survival-store.ts only.',
         },
       ],
     },
@@ -138,6 +178,14 @@ export default tseslint.config(
     rules: { 'no-restricted-imports': ['error', appBoundary] },
   },
   {
+    files: ['src/game/**/*.ts'],
+    rules: { 'no-restricted-imports': ['error', gameBoundary] },
+  },
+  {
+    files: ['src/server/**/*.ts'],
+    rules: { 'no-restricted-imports': ['error', serverBoundary] },
+  },
+  {
     files: ['src/shared/**/*.ts'],
     rules: { 'no-restricted-imports': ['error', sharedBoundary] },
   },
@@ -147,7 +195,7 @@ export default tseslint.config(
     rules: { 'no-console': 'off' },
   },
   {
-    files: ['src/ui/atlas-store.ts'],
+    files: ['src/ui/atlas-store.ts', 'src/ui/survival-store.ts'],
     rules: { 'no-restricted-properties': 'off' },
   },
   {
