@@ -95,7 +95,9 @@ worker/renderer pipeline. Cancel changes neither the world nor its address.
 Desktop flight uses mouse movement without a button press, wherever the
 cursor is. `ui/controls.ts` reports relative deltas in screen-height units;
 `ui/rig.ts` admits them only during manual flight, with the existing damped
-`steer` response. There is no centre dead zone or sustained edge stick.
+`steer` response. A three-CSS-pixel movement buffer absorbs hand jitter;
+slow intentional motion accumulates across events instead of being discarded.
+The steering gain is unchanged. There is no centre dead zone or sustained edge stick.
 Entering the canvas establishes a fresh baseline, so crossing from a panel
 cannot cause a jump. Touch and orbit still drag; tours and held postcards
 ignore hover. Land continues to return to orbit.

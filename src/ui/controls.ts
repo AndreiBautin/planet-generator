@@ -29,6 +29,9 @@ interface Point {
   readonly y: number
 }
 
+/** A few CSS pixels of hand jitter are free before mouse steering begins. */
+const MOUSE_SLACK = 3
+
 export function attachGestures(
   target: HTMLElement,
   clock: Clock,
@@ -55,15 +58,21 @@ export function attachGestures(
   const move = (event: PointerEvent): void => {
     if (event.pointerType === 'mouse' && pointers.size === 0) {
       const previous = mouse
-      mouse = { x: event.clientX, y: event.clientY }
+      if (previous === undefined) mouse = { x: event.clientX, y: event.clientY }
       // The entry event establishes a baseline; returning from a button or
       // another window must not turn by the gap across the screen.
       if (previous !== undefined) {
-        const height = Math.max(1, target.clientHeight)
-        handlers.point?.({
-          x: (event.clientX - previous.x) / height,
-          y: (event.clientY - previous.y) / height,
-        })
+        const dx = event.clientX - previous.x
+        const dy = event.clientY - previous.y
+        const distance = Math.hypot(dx, dy)
+        if (distance > MOUSE_SLACK) {
+          // Keep an anchor just behind the pointer. Slow intentional movement
+          // accumulates past the buffer; individual tiny events are not lost.
+          const share = (distance - MOUSE_SLACK) / distance
+          mouse = { x: previous.x + dx * share, y: previous.y + dy * share }
+          const height = Math.max(1, target.clientHeight)
+          handlers.point?.({ x: (dx * share) / height, y: (dy * share) / height })
+        }
       }
     }
     const before = pointers.get(event.pointerId)

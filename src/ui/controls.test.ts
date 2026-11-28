@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { fixedClock } from '@/app/clock'
 
-import { attachGestures } from './controls'
+import { attachGestures, type GestureHandlers } from './controls'
+
+type PointSpy = ReturnType<typeof vi.fn<NonNullable<GestureHandlers['point']>>>
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -11,7 +13,7 @@ describe('desktop hover and interrupted gestures', () => {
     target: HTMLElement
     win: EventTarget
     doc: EventTarget
-    point: ReturnType<typeof vi.fn>
+    point: PointSpy
     drag: ReturnType<typeof vi.fn>
     release: ReturnType<typeof vi.fn>
     dispose: () => void
@@ -25,7 +27,7 @@ describe('desktop hover and interrupted gestures', () => {
       clientHeight: 600,
       getBoundingClientRect: () => ({ left: 20, top: 30, width: 1000, height: 600 }),
     }) as unknown as HTMLElement
-    const point = vi.fn()
+    const point = vi.fn<NonNullable<GestureHandlers['point']>>()
     const drag = vi.fn()
     const release = vi.fn()
     const dispose = attachGestures(target, fixedClock(0), {
@@ -45,8 +47,10 @@ describe('desktop hover and interrupted gestures', () => {
     const { target, point, drag, dispose } = setup()
     target.dispatchEvent(pointer('pointermove'))
     expect(point).not.toHaveBeenCalled()
-    target.dispatchEvent(pointer('pointermove', 'mouse', 776, 327))
-    expect(point).toHaveBeenLastCalledWith({ x: 0.01, y: -0.005 })
+    target.dispatchEvent(pointer('pointermove', 'mouse', 776))
+    expect(point).toHaveBeenLastCalledWith({ x: 0.005, y: 0 })
+    target.dispatchEvent(pointer('pointermove', 'mouse', 782))
+    expect(point).toHaveBeenLastCalledWith({ x: 0.01, y: 0 })
     expect(drag).not.toHaveBeenCalled()
     point.mockClear()
     target.dispatchEvent(pointer('pointermove', 'touch'))
@@ -60,13 +64,44 @@ describe('desktop hover and interrupted gestures', () => {
     const { target, point, dispose } = setup()
     target.dispatchEvent(pointer('pointermove', 'mouse', 950))
     target.dispatchEvent(pointer('pointermove', 'mouse', 944))
-    expect(point).toHaveBeenLastCalledWith({ x: -0.01, y: 0 })
+    expect(point).toHaveBeenLastCalledWith({ x: -0.005, y: 0 })
     target.dispatchEvent(pointer('pointerleave'))
     point.mockClear()
     target.dispatchEvent(pointer('pointermove', 'mouse', 100))
     expect(point).not.toHaveBeenCalled()
     target.dispatchEvent(pointer('pointermove', 'mouse', 106))
-    expect(point).toHaveBeenLastCalledWith({ x: 0.01, y: 0 })
+    expect(point).toHaveBeenLastCalledWith({ x: 0.005, y: 0 })
+    dispose()
+  })
+
+  it('absorbs a little movement in any direction before steering', () => {
+    const { target, point, dispose } = setup()
+    target.dispatchEvent(pointer('pointermove', 'mouse', 100, 100))
+    for (const [x, y] of [
+      [102, 102],
+      [98, 102],
+      [100, 97],
+      [103, 100],
+    ]) {
+      target.dispatchEvent(pointer('pointermove', 'mouse', x, y))
+    }
+    expect(point).not.toHaveBeenCalled()
+    target.dispatchEvent(pointer('pointermove', 'mouse', 104, 100))
+    expect(point).toHaveBeenLastCalledWith({ x: 1 / 600, y: 0 })
+    dispose()
+  })
+
+  it('retains slow deliberate movement across many tiny events', () => {
+    const { target, point, dispose } = setup()
+    target.dispatchEvent(pointer('pointermove', 'mouse', 100))
+    for (let x = 101; x <= 106; x += 1) target.dispatchEvent(pointer('pointermove', 'mouse', x))
+    const slowTotal = point.mock.calls.reduce((total, [move]) => total + (move?.x ?? 0), 0)
+    target.dispatchEvent(pointer('pointerleave'))
+    point.mockClear()
+    target.dispatchEvent(pointer('pointermove', 'mouse', 100))
+    target.dispatchEvent(pointer('pointermove', 'mouse', 106))
+    expect(point).toHaveBeenLastCalledWith({ x: slowTotal, y: 0 })
+    expect(slowTotal).toBe(3 / 600)
     dispose()
   })
 
