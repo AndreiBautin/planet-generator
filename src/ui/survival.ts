@@ -119,6 +119,7 @@ export function attachSurvival(parts: SurvivalParts): Survival {
   let held: { readonly target: 'piece' | 'drop'; readonly id: number } | undefined
   let pending = 0
   let hudAt = 0
+  let edgeToldAt = 0
   let cacheAt = 0
   let treesAt = 0
   let propsAt = 0
@@ -371,9 +372,11 @@ export function attachSurvival(parts: SurvivalParts): Survival {
     }
     for (const event of answer.events) tellEvent(event)
     if (body !== undefined && answer.events.some((e) => e === 'respawned' || e === 'slept')) {
+      const [x, y, z] = world.player.at
+      const floor = groundY(x, z)
       body = {
         ...body,
-        at: [world.player.at[0], world.player.at[1] + 0.2, world.player.at[2]],
+        at: [x, Math.max(y + 0.2, (floor ?? y) + 0.1), z],
         velocity: [0, 0, 0],
       }
       if (answer.events.includes('slept')) morning()
@@ -414,6 +417,7 @@ export function attachSurvival(parts: SurvivalParts): Survival {
         return
       case 'died':
         parts.tell('You fell')
+        if (document.pointerLockElement === parts.canvas) document.exitPointerLock()
         return
       case 'hurt':
         parts.tell(`Hurt · −${a ?? ''}`)
@@ -653,7 +657,10 @@ export function attachSurvival(parts: SurvivalParts): Survival {
       if (r > LIMITS.campRadius) {
         const k = LIMITS.campRadius / r
         body = { ...body, at: [body.at[0] * k, body.at[1], body.at[2] * k] }
-        if (now - hudAt > 90) parts.tell('The edge of the camp · take off (T) to drop elsewhere')
+        if (now - edgeToldAt > 5000) {
+          edgeToldAt = now
+          parts.tell('The edge of the camp · take off (T) to drop elsewhere')
+        }
       }
     }
     // The climb to the glide is the glide's, and costs no energy.
@@ -1212,6 +1219,13 @@ export function attachSurvival(parts: SurvivalParts): Survival {
   document.getElementById('sv-t-fly')?.addEventListener('click', () => {
     flyWanted = !flyWanted && energyNow() > 3
   })
+
+  window.setInterval(() => {
+    if (active || !view.root.visible || document.hidden) return
+    ground.clear()
+    refreshProps()
+    redraw()
+  }, 4000)
 
   return {
     drop,
