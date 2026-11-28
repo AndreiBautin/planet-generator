@@ -16,6 +16,7 @@ import {
   buildProp,
   disposeCampGeometries,
   disposeOwned,
+  flameReach,
   makeCampGeometries,
   poseCamp,
   poseCreature,
@@ -84,6 +85,9 @@ export class CampView {
   >()
   private propsKey = ''
   private looseKey = ''
+  private fireKey = ''
+  /** Seed and site. Piece, creature and drop ids start again on the next camp. */
+  private placeId = ''
 
   constructor() {
     this.root.matrixAutoUpdate = false
@@ -176,11 +180,32 @@ export class CampView {
 
   /** Bring the drawing up to a world: only what changed is rebuilt. */
   show(look: CampLook): void {
+    const place = `${look.world.seed}|${String(look.site.id)}`
+    if (place !== this.placeId) {
+      this.placeId = place
+      this.clearCamp()
+    }
     this.showPieces(look.site)
     this.showProps(look)
     this.showLoose(look)
     this.showCreatures(look.site.creatures)
     this.showChunks(look)
+  }
+
+  /** Drop this camp's groups. Children the page added on `root` stay. */
+  private clearCamp(): void {
+    for (const group of [this.built, this.loose, this.life, this.flames, this.carved]) {
+      for (const child of [...group.children]) {
+        disposeOwned(child)
+        child.removeFromParent()
+      }
+    }
+    this.pieceKey.clear()
+    this.chunkKey.clear()
+    this.beasts.clear()
+    this.propsKey = ''
+    this.looseKey = ''
+    this.fireKey = ''
   }
 
   /** What is currently drawn. Optional; the page does not have to call it. */
@@ -231,7 +256,14 @@ export class CampView {
   }
 
   private showProps(look: CampLook): void {
-    const key = `${String(look.site.id)}|${look.props.map((p) => (p.shown ? p.id : '')).join(',')}|${String(look.world.removed.length)}|${look.world.picked.map(([id, t]) => `${id}${String(t)}`).join('')}`
+    const bare = new Set(
+      look.world.picked.filter(([, t]) => look.world.time - t < 900).map(([id]) => id),
+    )
+    const berries = look.props
+      .filter((p) => p.kind === 'bush')
+      .map((p) => `${p.id}:${bare.has(p.id) ? 'bare' : 'fruit'}`)
+      .join(',')
+    const key = `${this.placeId}|${look.props.map((p) => (p.shown ? p.id : '')).join(',')}|${[...look.world.removed].sort().join(',')}|${berries}`
     if (key === this.propsKey) return
     this.propsKey = key
     const previous = this.loose.getObjectByName('props')
@@ -242,9 +274,6 @@ export class CampView {
     const props = new THREE.Group()
     props.name = 'props'
     const removed = new Set(look.world.removed)
-    const bare = new Set(
-      look.world.picked.filter(([, t]) => look.world.time - t < 900).map(([id]) => id),
-    )
     for (const prop of look.props) {
       if (!prop.shown || removed.has(prop.id)) continue
       const group = buildProp(prop, this.materials, this.geometries, bare.has(prop.id))
@@ -258,7 +287,7 @@ export class CampView {
 
   private showLoose(look: CampLook): void {
     const bags = look.world.bags.filter((b) => b.site === look.site.id)
-    const key = `${look.site.drops.map((d) => `${String(d.id)}${d.at.join()}${String(d.count)}`).join('|')}#${bags.map((b) => b.id).join()}`
+    const key = `${this.placeId}|${look.site.drops.map((d) => `${String(d.id)}:${d.item}:${d.at.join()}:${String(d.count)}`).join('|')}#${bags.map((b) => `${String(b.id)}@${b.at.join()}`).join()}`
     if (key === this.looseKey) return
     this.looseKey = key
     const previous = this.loose.getObjectByName('drops')
@@ -287,8 +316,15 @@ export class CampView {
       if (c.mood === 'dead') continue
       live.add(c.id)
       let beast = this.beasts.get(c.id)
+      if (beast !== undefined && beast.mesh.userData.kind !== c.kind) {
+        disposeOwned(beast.mesh)
+        beast.mesh.removeFromParent()
+        this.beasts.delete(c.id)
+        beast = undefined
+      }
       if (beast === undefined) {
         const mesh = buildCreature(c.kind, this.materials, this.geometries)
+        mesh.userData.kind = c.kind
         this.life.add(mesh)
         beast = {
           mesh,
@@ -379,6 +415,7 @@ export class CampView {
     seconds: number,
     time: number,
     groundY: (x: number, z: number) => number | undefined,
+    reduced = false,
   ): void {
     for (const beast of this.beasts.values()) {
       const y = groundY(beast.target.x, beast.target.z)
@@ -390,17 +427,38 @@ export class CampView {
       beast.mesh.position.copy(beast.shown)
       beast.mesh.rotation.y = Math.PI / 2 - beast.heading
       const pace = before.distanceTo(beast.shown) / Math.max(1e-3, seconds)
-      poseCreature(beast.mesh, time, pace, beast.mesh.id)
+      poseCreature(beast.mesh, time, pace, beast.mesh.id, reduced)
     }
-    poseCamp(this.root, time)
+    poseCamp(this.root, time, reduced)
   }
 
-  /** Fires burning on the ground (the fire power), as flames over a scorch. */
+  /**
+   * Fires burning on the ground. The same ids, places and radii keep their
+   * meshes; only the fuel changes their height. A new camp clears them in
+   * `show` before this runs.
+   */
   showFires(site: Site): void {
-    disposeOwned(this.flames)
-    this.flames.clear()
+    const key = `${this.placeId}|${site.fires.map((fire) => `${String(fire.id)}@${fire.at.join()}:${String(fire.radius)}`).join('|')}`
+    if (key === this.fireKey && this.flames.children.length === site.fires.length) {
+      for (const fire of site.fires) {
+        const group = this.flames.getObjectByName(`f${String(fire.id)}`)
+        const height = flameReach(fire.fuel)
+        group?.traverse((o) => {
+          if (!(o instanceof THREE.Mesh)) return
+          const base = o.userData.base as [number, number, number] | undefined
+          if (o.userData.flicker === true && base !== undefined) base[1] = height
+        })
+      }
+      return
+    }
+    this.fireKey = key
+    for (const child of [...this.flames.children]) {
+      disposeOwned(child)
+      child.removeFromParent()
+    }
     for (const fire of site.fires) {
       const group = buildFireCluster(fire.radius, fire.fuel, this.materials, this.geometries)
+      group.name = `f${String(fire.id)}`
       group.position.set(...fire.at)
       this.flames.add(group)
     }

@@ -48,8 +48,6 @@ export interface CampGeometries {
   readonly haunch: THREE.BufferGeometry
 }
 
-const owned: THREE.BufferGeometry[] = []
-
 /** A mesh whose geometry belongs to the group and must be disposed with it. */
 const solid = (
   geometry: THREE.BufferGeometry,
@@ -195,7 +193,6 @@ class Buf {
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3))
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(this.normal, 3))
     geometry.computeBoundingSphere()
-    owned.push(geometry)
     return geometry
   }
 }
@@ -802,49 +799,66 @@ export function buildFireCluster(
       0,
       Math.sin(a) * reach,
     )
-    markFlame(mesh, k * 0.9, 0.5, Math.min(1.2, 0.4 + fuel / 20), 0.5)
+    markFlame(mesh, k * 0.9, 0.5, flameReach(fuel), 0.5)
     group.add(mesh)
   }
   return group
 }
 
 /** Apply one elapsed-time pose. Scales are set from the stored base, never multiplied again. */
-export function poseCamp(root: THREE.Object3D, time: number): void {
+export function flameReach(fuel: number): number {
+  return Math.min(1.2, 0.4 + fuel / 20)
+}
+
+export function poseCamp(root: THREE.Object3D, time: number, reduced = false): void {
   root.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return
     const base = o.userData.base as [number, number, number] | undefined
-    if (o.userData.flicker === true && base !== undefined) {
+    if (base === undefined) return
+    if (o.userData.flicker === true) {
       const phase = typeof o.userData.phase === 'number' ? o.userData.phase : o.id
+      if (reduced) {
+        o.scale.set(base[0], base[1], base[2])
+        o.rotation.y = phase
+        return
+      }
       const swell = 0.86 + 0.14 * Math.sin(time * 9 + phase) * Math.sin(time * 5.5 + phase * 0.6)
       o.scale.set(base[0], Math.max(0.2, base[1] * swell), base[2])
       o.rotation.y = phase + time * 0.7
-    } else if (o.userData.flicker === 'pulse' && base !== undefined) {
-      const bob = 1 + 0.04 * Math.sin(time * 3)
+    } else if (o.userData.flicker === 'pulse') {
+      const bob = reduced ? 1 : 1 + 0.04 * Math.sin(time * 3)
       o.scale.set(base[0], base[1] * bob, base[2])
     }
   })
 }
 
-export function poseCreature(mesh: THREE.Object3D, time: number, pace: number, id: number): void {
+export function poseCreature(
+  mesh: THREE.Object3D,
+  time: number,
+  pace: number,
+  id: number,
+  reduced = false,
+): void {
   const stride = time * (3 + pace * 2)
   mesh.traverse((partMesh) => {
     if (!(partMesh instanceof THREE.Mesh)) return
     const name = partMesh.userData.part as string | undefined
     if (name === 'body') {
       const y = partMesh.userData.baseY as number
-      partMesh.position.y = y + Math.sin(time * 2.2 + id) * 0.02
+      partMesh.position.y = reduced ? y : y + Math.sin(time * 2.2 + id) * 0.02
     } else if (name === 'leg' && typeof partMesh.userData.leg === 'number') {
+      const idle = reduced ? 0 : 0.18
       const swing =
-        Math.sin(stride + partMesh.userData.leg * 1.7) * (0.18 + Math.min(0.45, pace * 0.2))
+        Math.sin(stride + partMesh.userData.leg * 1.7) * (idle + Math.min(0.45, pace * 0.2))
       partMesh.rotation.x = swing
     } else if (name === 'head') {
-      partMesh.rotation.x = Math.sin(time * 1.4 + id) * 0.12
+      partMesh.rotation.x = reduced ? 0 : Math.sin(time * 1.4 + id) * 0.12
     } else if (name === 'tail') {
       const base = partMesh.userData.baseRot as number
-      partMesh.rotation.x = base + Math.sin(time * 2.5 + id) * 0.2
+      partMesh.rotation.x = reduced ? base : base + Math.sin(time * 2.5 + id) * 0.2
     } else if (name === 'antenna') {
       const base = partMesh.userData.baseRot as number
-      partMesh.rotation.x = base + Math.sin(time * 4 + id) * 0.15
+      partMesh.rotation.x = reduced ? base : base + Math.sin(time * 4 + id) * 0.15
     }
   })
 }

@@ -19,8 +19,10 @@ its feet at y = 0. The server still hits that radius; the silhouette does
 not claim a wider body. Skitter is low, six-legged, with antennae. Grazer is
 a heavy body with a neck, head, back plates and a tail. Stalker is long and
 low, with a narrow head and a tail. `animate` walks them to the server
-position and idles the legs, head, tail and antennae from the time it is
-given. There is no clock and no random number in the mesh.
+position. A fourth `animate` argument, `reduced` (default false), turns off
+the cosmetic flame spin, flame pulse, bag bob, and creature idle. Legs still
+swing from the pace of the server displacement. There is no clock and no
+random number in the mesh.
 
 Bushes are stems and leaf clumps. Berries are omitted while the bush is in
 the picked regrowth window, as before. Boulders and pebbles are faceted.
@@ -39,7 +41,13 @@ ground fires are in the groups. It changes nothing. Callers can ignore it.
 ## Cost
 
 Stable pieces are not rebuilt while their kind, place, yaw, burn and health
-band stay the same. A rebuilt piece disposes only the geometries it owns.
+band stay the same. A new seed or site id clears the camp groups and those
+caches; a child the page added on `root` is left in place. Creature ids that
+come back as another kind are rebuilt. Loose drops and bags are keyed with
+the place. A bush is keyed by whether it is inside the 900-second bare
+window, so fruit returns when that window ends. A ground fire keeps its
+meshes while its id, place and radius stay; fuel only changes the stored
+flame height. A rebuilt piece disposes only the geometries marked owned.
 Shared rock, flame, log and sack geometries are disposed in `dispose` with
 the materials. Dug ground keeps its own geometry, disposed when the chunk
 goes. No new light is added.
