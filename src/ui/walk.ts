@@ -41,6 +41,8 @@ export interface Intent {
 }
 
 const EYE = 1.62
+/** How far over the water an afloat eye is held at least, metres. */
+const EYE_OVER_WATER = 0.12
 const RADIUS = 0.32
 const SPHERES = [RADIUS, 0.9, EYE - 0.12] as const
 const GRAVITY = 9.8
@@ -191,6 +193,15 @@ function substep(
       if (normal[1] > STANDS && height === RADIUS) grounded = true
     }
     if (!moved) break
+  }
+  // Afloat, the eye never sinks under the water it floats in: easing up
+  // from a fall, it is held at the surface.
+  if (swimming) {
+    const lowest = water.level - EYE + EYE_OVER_WATER
+    if (at[1] < lowest) {
+      at = [at[0], lowest, at[2]]
+      vy = Math.max(vy, 0)
+    }
   }
   // Standing still on a slope does not slide down it.
   if (grounded && !flying && vy < 0) vy = 0

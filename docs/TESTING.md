@@ -418,3 +418,24 @@ and the existing operator preview restored. Vite and the launcher now bind
 `127.0.0.1`, matching portfolio links instead of depending on Windows localhost
 IPv4/IPv6 resolution. Dependency installation on a fresh machine and a missing
 Node/pnpm installation were not induced.
+
+### Inland water on foot (2026-11-28)
+
+A ground review found a drop at the 83tzj46 forest shot sliding into a creek
+carved about 8 m into the forest floor and resting on its bed with the eye
+2.6 m under the river, because only the sea floated a body. The survivor now
+reads the drawn water sheet. `render/patches/drawn-surface.test.ts` reads real
+worker patches (`samplePatch` with the planet's drainage map, at level 9):
+the creek where that drop comes to rest has drawn water deeper than an eye
+over its bed; a lake vertex the worker draws (found by searching real patches,
+3 m deep) reads as inland water; the forest floor beside the creek and a place
+where the drainage map holds a lake the patch does not draw read dry; a patch
+with no sheet reads dry; the ground hit on a grid vertex is that vertex's
+radius. `ui/survival-water.test.ts` drops the real body into that creek and
+that lake with the page's water rule (it floats, eye over the surface, feet
+over the bed), checks the column level against the sheet under the anchor,
+and covers a dry patch (no water), no patch drawn (sea fallback) and a molten
+world (none). `ui/walk.test.ts` holds an afloat eye over the water after a
+fast fall, and keeps flying out of water and wading in shallows.
+Not tested: the shader's small wave lift over the sheet, and the native look
+from the water's surface.

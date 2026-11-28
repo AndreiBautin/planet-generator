@@ -3,7 +3,16 @@ import { describe, expect, it } from 'vitest'
 import type { V3 } from '@/game/frame'
 import { boxDistanceOf } from '@/game/shape'
 
-import { facing, look, restingBody, stepBody, type Field, type Intent } from './walk'
+import {
+  eyeOf,
+  facing,
+  look,
+  restingBody,
+  stepBody,
+  type Body,
+  type Field,
+  type Intent,
+} from './walk'
 
 const still: Intent = { forward: 0, strafe: 0, jump: false, sprint: false, rise: 0, fly: false }
 const pace = { flySpeed: 10 }
@@ -66,5 +75,34 @@ describe('a body on foot', () => {
       body = stepBody(body, still, 0.05, (p) => p[1] + 6, pace, { level: 0 })
     expect(body.swimming).toBe(true)
     expect(body.at[1]).toBeGreaterThan(-1.6)
+  })
+
+  it('holds an afloat eye over the water at once, even falling in deep', () => {
+    // Fallen in at speed, feet five metres under the surface, the bed at eight.
+    let body: Body = { ...restingBody([0, -5, 0]), velocity: [0, -20, 0] }
+    body = stepBody(body, still, 1 / 30, (p) => p[1] + 8, pace, { level: 0 })
+    expect(body.swimming).toBe(true)
+    expect(eyeOf(body)[1]).toBeGreaterThan(0.1)
+    // And a swimmer is never pulled under while floating on.
+    for (let t = 0; t < 3; t += 1 / 30) {
+      body = stepBody(body, still, 1 / 30, (p) => p[1] + 8, pace, { level: 0 })
+      expect(eyeOf(body)[1]).toBeGreaterThan(0.1)
+    }
+  })
+
+  it('still flies out of the water and walks out of the shallows', () => {
+    let body = restingBody([0, -1.5, 0])
+    for (let t = 0; t < 1; t += 1 / 30)
+      body = stepBody(body, { ...still, fly: true, rise: 1 }, 1 / 30, (p) => p[1] + 8, pace, {
+        level: 0,
+      })
+    expect(body.swimming).toBe(false)
+    expect(body.at[1]).toBeGreaterThan(0)
+    // Half a metre of water over firm ground: standing, not swimming.
+    let wading = restingBody([0, 0, 0])
+    for (let t = 0; t < 1; t += 1 / 30)
+      wading = stepBody(wading, still, 1 / 30, (p) => p[1], pace, { level: 0.5 })
+    expect(wading.swimming).toBe(false)
+    expect(wading.grounded).toBe(true)
   })
 })

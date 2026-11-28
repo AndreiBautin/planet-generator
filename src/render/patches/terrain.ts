@@ -16,6 +16,7 @@ import {
   type Vec3,
 } from './cube'
 import { aheadOf, ancestorAt, centreOf, selectLeaves, type LodParams, type ViewCone } from './lod'
+import { groundOnPatch, waterOnPatch, type DrawnWater } from './drawn-surface'
 import {
   disposeTrees,
   drawnTrees,
@@ -504,52 +505,73 @@ export class Terrain {
   drawnGround(
     direction: Vec3,
   ): { readonly radius: number; readonly level: number; readonly colour: Vec3 } | undefined {
+    const found = this.drawnAt(direction)
+    if (found === undefined) return undefined
+    const mesh = found.entry.whole[0]
+    if (!(mesh instanceof THREE.Mesh)) return undefined
+    const geometry = mesh.geometry as THREE.BufferGeometry
+    const ground = groundOnPatch(
+      {
+        positions: geometry.getAttribute('position').array,
+        colours: geometry.getAttribute('color').array,
+      },
+      found.entry.key,
+      this.options.segments,
+      found.u,
+      found.v,
+      direction,
+    )
+    return ground === undefined ? undefined : { ...ground, level: found.entry.key.level }
+  }
+
+  /**
+   * The water drawn over a direction, on the same patch and triangle as the
+   * ground there (`drawnGround`): the sea, a lake or a river where the water
+   * shader would draw it, `dry` where that patch draws no water, nothing
+   * where no patch is drawn yet. From the sheet the worker made
+   * (water-sheet.ts), so nothing of the drainage map is read on the page.
+   */
+  drawnWater(direction: Vec3): (DrawnWater & { readonly level: number }) | undefined {
+    const found = this.drawnAt(direction)
+    if (found === undefined) return undefined
+    const sea = found.entry.whole.find(
+      (part): part is THREE.Mesh =>
+        part instanceof THREE.Mesh && part.material === this.materials.water,
+    )
+    const geometry = sea?.geometry
+    const water =
+      geometry === undefined
+        ? undefined
+        : {
+            positions: geometry.getAttribute('position').array,
+            dry: geometry.getAttribute('dry').array,
+            depth: geometry.getAttribute('depth').array,
+            inland: geometry.getAttribute('inland').array,
+            inlandStride: geometry.getAttribute('inland').itemSize,
+          }
+    const result = waterOnPatch(
+      water,
+      found.entry.key,
+      this.options.segments,
+      found.u,
+      found.v,
+      direction,
+    )
+    return { ...result, level: found.entry.key.level }
+  }
+
+  /** The finest patch on screen over a direction, with the direction's face coordinates. */
+  private drawnAt(
+    direction: Vec3,
+  ): { readonly entry: Entry; readonly u: number; readonly v: number } | undefined {
     const drawn = this.lastDrawn
     if (drawn === undefined) return undefined
     const { u, v } = faceCoordinates(direction)
-    const segments = this.options.segments
-    const side = segments + 1
     for (let level = this.options.maxLevel; level >= 0; level -= 1) {
-      const key = patchAt(direction, level)
-      const name = keyOf(key)
+      const name = keyOf(patchAt(direction, level))
       if (!drawn.has(name)) continue
-      const mesh = this.entries.get(name)?.whole[0]
-      if (!(mesh instanceof THREE.Mesh)) continue
-      const geometry = mesh.geometry as THREE.BufferGeometry
-      const p = geometry.getAttribute('position').array as Float32Array
-      const colours = geometry.getAttribute('color').array as Float32Array
-      const cells = 2 ** level
-      const gx = (((u + 1) / 2) * cells - key.x) * segments
-      const gy = (((v + 1) / 2) * cells - key.y) * segments
-      const i = Math.min(segments - 1, Math.max(0, Math.floor(gx)))
-      const j = Math.min(segments - 1, Math.max(0, Math.floor(gy)))
-      const fx = gx - i
-      const fy = gy - j
-      const a = j * side + i
-      const b = a + 1
-      const c = a + side
-      const d = c + 1
-      // The patch's two triangles a square, (a, b, c) and (b, d, c): patchIndex.
-      const tri = fx + fy <= 1 ? [a, b, c] : [b, d, c]
-      const corner = (n: number): Vec3 => [p[n * 3] ?? 0, p[n * 3 + 1] ?? 0, p[n * 3 + 2] ?? 0]
-      const [A, B, C] = tri.map(corner) as [Vec3, Vec3, Vec3]
-      const e1 = [B[0] - A[0], B[1] - A[1], B[2] - A[2]]
-      const e2 = [C[0] - A[0], C[1] - A[1], C[2] - A[2]]
-      const n = [
-        (e1[1] ?? 0) * (e2[2] ?? 0) - (e1[2] ?? 0) * (e2[1] ?? 0),
-        (e1[2] ?? 0) * (e2[0] ?? 0) - (e1[0] ?? 0) * (e2[2] ?? 0),
-        (e1[0] ?? 0) * (e2[1] ?? 0) - (e1[1] ?? 0) * (e2[0] ?? 0),
-      ]
-      const along =
-        (n[0] ?? 0) * direction[0] + (n[1] ?? 0) * direction[1] + (n[2] ?? 0) * direction[2]
-      if (Math.abs(along) < 1e-12) continue
-      const radius = ((n[0] ?? 0) * A[0] + (n[1] ?? 0) * A[1] + (n[2] ?? 0) * A[2]) / along
-      const w = tri[0] ?? a
-      return {
-        radius,
-        level,
-        colour: [colours[w * 3] ?? 0.4, colours[w * 3 + 1] ?? 0.4, colours[w * 3 + 2] ?? 0.4],
-      }
+      const entry = this.entries.get(name)
+      if (entry?.node !== undefined) return { entry, u, v }
     }
     return undefined
   }

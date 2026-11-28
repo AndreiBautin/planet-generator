@@ -89,6 +89,7 @@ import type { Vec3 } from './patches/cube'
 import type { ViewCone } from './patches/lod'
 import { floorRadiusAt, groundRadiusAt } from './patches/patch-data'
 import type { DrawnTree } from './patches/forest'
+import type { DrawnWater } from './patches/drawn-surface'
 import { withSurvivalCut } from './survival/cut'
 import { Terrain } from './patches/terrain'
 import { droppedShare, nextPixelRatio, typicalFrame, type Quality } from './quality'
@@ -193,6 +194,8 @@ export interface Surface {
   readonly groundAt: (
     direction: Vec3,
   ) => { readonly radius: number; readonly level: number; readonly colour: Vec3 } | undefined
+  /** The water drawn over a direction (Terrain.drawnWater): sea, lake or river; `dry`; or nothing drawn yet. */
+  readonly waterAt: (direction: Vec3) => DrawnWater | undefined
   /** The trees drawn within `reach` radians of a direction. */
   readonly treesNear: (direction: Vec3, reach: number) => DrawnTree[]
   /** Take trees out of the drawing for good, on the world on screen. */
@@ -1553,6 +1556,7 @@ export function startScene(
     sunInPlanet: () => inPlanetFrame(sunDirection, lastTurn, 1),
     surface: {
       groundAt: (direction) => shown?.terrain.drawnGround(direction),
+      waterAt: (direction) => shown?.terrain.drawnWater(direction),
       treesNear: (direction, reach) => shown?.terrain.treesNear(direction, reach) ?? [],
       fell: (ids) => {
         shown?.terrain.fell(ids)

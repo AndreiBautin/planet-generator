@@ -301,6 +301,14 @@ decision, in the commit message.
   finest drawn patch's own triangle; carved chunks collide with the same
   samples `meshChunk` draws; pieces with `game/shape.ts` boxes. Do not
   collide on foot with `groundRadiusAt`: it is not what is drawn.
+- **Water on foot is the drawn water sheet** (`Terrain.drawnWater`,
+  `patches/drawn-surface.ts`): the same patch and triangle as the ground,
+  visible where the water shader draws it (interpolated `dry` ≤ 0.97, and
+  inland water with depth left). `ui/survival-water.ts` measures it along
+  the camp column; a drawn patch with no water there is none; no patch
+  drawn falls back to the sea's level; a molten sea is crust. Never guess
+  a river level from the ground or read the drainage map on the page. A
+  body floats with its eye at least 0.12 m over the surface (`walk.ts`).
 - **Dug ground is a cut plus a mesh**: `survival/cut.ts` discards ground
   fragments (colour and shadow) inside carved chunk boxes, by uniform;
   no attribute was added. The carved mesh has its own simpler material.

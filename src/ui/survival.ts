@@ -39,6 +39,7 @@ import type { Rig } from './rig'
 import { createApi, type Answer } from './survival-api'
 import { attachSurvivalHud, itemLabel } from './survival-hud'
 import { loadWorld, placeKey, saveWorld } from './survival-store'
+import { waterColumn } from './survival-water'
 import { attachKeys, CLICK_SLOP, createCaptureGate, slotOf } from './survival-input'
 import {
   eyeOf,
@@ -671,14 +672,21 @@ export function attachSurvival(parts: SurvivalParts): Survival {
         : intent()
     const underfoot = groundY(body.at[0], body.at[2])
     if (underfoot !== undefined || want.fly) {
-      const sea = parts.planet().molten ? undefined : seaY(body.at[0], body.at[2])
+      // The water drawn over this column: a river or lake as well as the sea.
+      const water = waterColumn(
+        frame,
+        body.at[0],
+        body.at[2],
+        surface.waterAt,
+        parts.planet().molten,
+      )
       body = stepBody(
         body,
         want,
         seconds,
         field,
         { flySpeed: strengthOf('flight', levelOf(world?.powers.flight ?? 0)).speed },
-        sea === undefined ? undefined : { level: sea },
+        water === undefined ? undefined : { level: water.level },
       )
       // The camp's edge: the ground beyond is the glide's, not the survivor's.
       const r = Math.hypot(body.at[0], body.at[2])
