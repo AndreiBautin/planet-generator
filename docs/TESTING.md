@@ -16,8 +16,11 @@ and shared-link reproduction. `ui/world-creator.test.ts` checks draft parsing
 and outputs. `ui/keys.test.ts` keeps Escape in the creator from landing the
 flight and leaves native form keys alone. `ui/controls.test.ts` exercises
 real event dispatch without a button press and cancels stale input after
-focus/capture loss. `ui/rig.test.ts` checks mouse-only turning and suppression
-when panels open, postcards hold, or tours run.
+focus/capture loss. It also checks that moving right while still left of centre
+keeps reporting a left steering position. `ui/rig.test.ts` checks held-position
+turning, that same direction regression, and suppression when panels open,
+postcards hold, or tours run. `ui/glide.test.ts` checks the central neutral area,
+useful turning near it, and full response well before the screen edge.
 
 These Node tests do not certify visual layout, mobile touch feel or GPU
 smoothness. Those require native renderer acceptance; neither a source test

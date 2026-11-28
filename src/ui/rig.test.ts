@@ -189,21 +189,33 @@ describe('mouse flight', () => {
     return { rig, clock }
   }
 
-  it('responds to a small mouse movement without any grab, drag or key', () => {
+  it('keeps turning left while the cursor moves right within the left steering region', () => {
     const { rig, clock } = start()
-    const before = rig.viewpoint()?.position
-    rig.gestures.point?.({ x: 0.008, y: 0 })
-    flyFor(rig, clock, 1)
-    expect(rig.viewpoint()?.position).not.toEqual(before)
-    expect(Math.abs(rig.viewpoint()?.heading[1] ?? 0)).toBeGreaterThan(0.03)
+    rig.gestures.point?.({ x: -0.3, y: 0 })
+    flyFor(rig, clock, 0.5)
+    const before = rig.viewpoint()?.heading[1] ?? 0
+    expect(before).toBeGreaterThan(0.05)
+    rig.gestures.point?.({ x: -0.2, y: 0 })
+    flyFor(rig, clock, 0.5)
+    expect(rig.viewpoint()?.heading[1] ?? 0).toBeGreaterThan(before)
+  })
+
+  it('keeps steering from a held cursor position without another movement event', () => {
+    const { rig, clock } = start()
+    rig.gestures.point?.({ x: 0.3, y: 0 })
+    flyFor(rig, clock, 0.5)
+    const before = rig.viewpoint()?.heading[1] ?? 0
+    expect(before).toBeLessThan(-0.05)
+    flyFor(rig, clock, 0.5)
+    expect(rig.viewpoint()?.heading[1] ?? 0).toBeLessThan(before)
   })
 
   it('ignores motion over a sheet and never replays it after closing', () => {
     let allowed = true
     const { rig, clock } = start(() => allowed)
     const control = start(() => allowed)
-    rig.gestures.point?.({ x: 0.008, y: 0 })
-    control.rig.gestures.point?.({ x: 0.008, y: 0 })
+    rig.gestures.point?.({ x: -0.3, y: 0 })
+    control.rig.gestures.point?.({ x: -0.3, y: 0 })
     flyFor(rig, clock, 0.3)
     flyFor(control.rig, control.clock, 0.3)
     allowed = false

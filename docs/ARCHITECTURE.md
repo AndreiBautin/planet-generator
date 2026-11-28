@@ -92,15 +92,18 @@ failure leaves the draft open. No kind override is added to generation or links.
 The accepted seed and dials go through `linkFor`, history, and the existing
 worker/renderer pipeline. Cancel changes neither the world nor its address.
 
-Desktop flight uses mouse movement without a button press, wherever the
-cursor is. `ui/controls.ts` reports relative deltas in screen-height units;
-`ui/rig.ts` admits them only during manual flight, with the existing damped
-`steer` response. A three-CSS-pixel movement buffer absorbs hand jitter;
-slow intentional motion accumulates across events instead of being discarded.
-The steering gain is unchanged. There is no centre dead zone or sustained edge stick.
-Entering the canvas establishes a fresh baseline, so crossing from a panel
-cannot cause a jump. Touch and orbit still drag; tours and held postcards
-ignore hover. Land continues to return to orbit.
+Desktop flight uses the cursor's position about the canvas centre, without a
+button press. `ui/controls.ts` measures both axes in half-canvas-height units,
+so a wide monitor does not stretch the steering range toward its edges.
+`ui/rig.ts` keeps that point only during manual flight and clears it on panel,
+focus or mode changes. `ui/glide.ts` applies the earlier centre-stick response
+from commit `64077da`, with a closer, linear control range: neutral within
+0.10 units of each central axis and full steering at 0.50 units. At a canvas
+height of 1080 CSS pixels those boundaries are 54 and 270 pixels from centre.
+The cursor stays in the left steering region even when moving slightly right
+within it; turn direction depends on position, not movement direction.
+Touch and orbit still drag; keyboard input clears the mouse stick, and tours
+and held postcards ignore hover. Land continues to return to orbit.
 
 ## The rules are lint errors, not prose
 

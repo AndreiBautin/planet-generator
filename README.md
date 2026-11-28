@@ -36,7 +36,8 @@ device, so there is nothing to download per world.
 
 - **Drag** to turn it, **flick** to let it coast, **pinch** (or scroll) to zoom.
 - **Fly** dives to the ground in the middle of the view and glides on by
-  itself: move the mouse to steer without holding a button, or drag on touchscreens. Scroll or pinch to
+  itself: move the cursor away from the centre to steer without holding a button,
+  bring it back to the centre to level out, or drag on touchscreens. Scroll or pinch to
   change height. **Land** rises back into orbit. Arrow keys (or WASD) and
   Escape work on a keyboard; **?** lists the keys. While flying, **Dive**
   goes under the sea.

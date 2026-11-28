@@ -254,7 +254,7 @@ describe('a stick held at a place on the screen', () => {
     expect(up.pitchGoal).toBeGreaterThan(0)
   })
 
-  it('reaches full strength at half a screen and no more past it', () => {
+  it('reaches full strength at 0.50 centre units and no more past it', () => {
     const half = fly({ x: 0.5, y: 0 })
     const edge = fly({ x: 1, y: 0 })
     const past = fly({ x: 4, y: 0 })
