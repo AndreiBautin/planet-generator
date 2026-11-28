@@ -351,6 +351,12 @@ decision, in the commit message.
   wants a `Uint8Array<ArrayBuffer>`.
 - **No wall-clock bounds in tests**: they fail on a busy machine, and
   under coverage.
+- **A full pack does not eat the source** (`game/act.ts`): a bush, pebble,
+  dismantle, cook, or dig stone is refused whole unless every gained item
+  fits the stack. A death bag hands over what fits and keeps the rest until
+  a later recover empties it. A fell or a broken boulder is refused when the
+  new drop would pass `LIMITS.drops`, so an older drop is not discarded for
+  it. A creature's meat drop still uses that oldest-drop slice.
 
 ## Checking a change on screen
 

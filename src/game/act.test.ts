@@ -4,6 +4,7 @@ import { act, parseCommand, type Command } from './act'
 import { frameAt, toPlanet, unit3, type V3 } from './frame'
 import { propsOf } from './layout'
 import { simulate } from './simulate'
+import { STACK_LIMIT } from './items'
 import { countOf, LIMITS, newWorld, parseWorld, type World } from './world'
 
 const ANCHOR: V3 = unit3([0.3, 0.8, 0.5])
@@ -453,5 +454,137 @@ describe('resource memory at the cap', () => {
     expect(
       act(grown, [first.x, 0, first.z], { kind: 'harvest-prop', id: first.id, y: 0 }).reason,
     ).toBe('Bare for now')
+  })
+})
+
+describe('a full pack keeps the source', () => {
+  const PACK = 'No room to carry that'
+
+  it('refuses a bush and a pebble until the stack can take them, then parses', () => {
+    const props = propsOf(SEED, 0, ANCHOR)
+    const bush = props.find((p) => p.kind === 'bush')
+    const pebble = props.find((p) => p.kind === 'pebble')
+    if (bush === undefined || pebble === undefined) throw new Error('no prop')
+    const full = give(arrived(), { fiber: STACK_LIMIT, berry: STACK_LIMIT, stone: STACK_LIMIT })
+    const bushNo = act(full, [bush.x, 0, bush.z], { kind: 'harvest-prop', id: bush.id, y: 0 })
+    expect(bushNo.reason).toBe(PACK)
+    expect(bushNo.world.picked).toEqual([])
+    expect(bushNo.world).toEqual(full)
+    const room = give(full, { fiber: STACK_LIMIT - 2, berry: STACK_LIMIT - 3 })
+    const picked = run(room, { kind: 'harvest-prop', id: bush.id, y: 0 }, [bush.x, 0, bush.z])
+    expect(picked.picked).toHaveLength(1)
+    expect(countOf(picked, 'fiber')).toBe(STACK_LIMIT)
+    const rockNo = act(full, [pebble.x, 0, pebble.z], {
+      kind: 'harvest-prop',
+      id: pebble.id,
+      y: 0,
+    })
+    expect(rockNo.reason).toBe(PACK)
+    expect(rockNo.world.removed).not.toContain(pebble.id)
+    const stoneRoom = pebble.size > 1 ? STACK_LIMIT - 2 : STACK_LIMIT - 1
+    const took = run(
+      give(full, { stone: stoneRoom }),
+      { kind: 'harvest-prop', id: pebble.id, y: 0 },
+      [pebble.x, 0, pebble.z],
+    )
+    expect(took.removed).toContain(pebble.id)
+    expect(countOf(took, 'stone')).toBe(STACK_LIMIT)
+  })
+
+  it('keeps a wall when the refund will not fit, and cooks only when the meat will', () => {
+    let world = give(arrived(), { wood: 20, stone: 8, fiber: 4 })
+    world = run(world, { kind: 'build', piece: 'wall', at: [3, 0, 0], yaw: 0 }, [6, 0, 0])
+    world = run(world, { kind: 'build', piece: 'campfire', at: [1, 0, 0], yaw: 0 }, [0, 0, 0])
+    const wall = site(world).pieces.find((p) => p.kind === 'wall')
+    if (wall === undefined) throw new Error('no wall')
+    const packed = give(world, { wood: STACK_LIMIT })
+    const refused = act(packed, [6, 0, 0], { kind: 'dismantle', id: wall.id })
+    expect(refused.reason).toBe(PACK)
+    expect(site(refused.world).pieces.some((p) => p.id === wall.id)).toBe(true)
+    expect(refused.world).toEqual(packed)
+    const opened = give(packed, { wood: STACK_LIMIT - 2 })
+    const down = run(opened, { kind: 'dismantle', id: wall.id }, [6, 0, 0])
+    expect(countOf(down, 'wood')).toBe(STACK_LIMIT)
+    expect(site(down).pieces.some((p) => p.id === wall.id)).toBe(false)
+
+    const hungry = give(down, { meat: 4, cooked: STACK_LIMIT - 2 })
+    const raw = act(hungry, [0, 0, 0], { kind: 'cook' })
+    expect(raw.reason).toBe(PACK)
+    expect(countOf(raw.world, 'meat')).toBe(4)
+    const cooked = run(give(hungry, { meat: 2 }), { kind: 'cook' }, [0, 0, 0])
+    expect(countOf(cooked, 'meat')).toBe(0)
+    expect(countOf(cooked, 'cooked')).toBe(STACK_LIMIT)
+  })
+
+  it('does not dig the bonus spadeful when the stone will not fit', () => {
+    let world = give(arrived(), { stone: STACK_LIMIT })
+    const edits = [
+      { at: [1, 0, 0] as V3, radius: 0.5, op: 'dig' as const },
+      { at: [2, 0, 0] as V3, radius: 0.5, op: 'dig' as const },
+    ]
+    world = { ...world, sites: world.sites.map((s) => ({ ...s, edits })) }
+    const refused = act(world, [0, 0, 0], { kind: 'dig', at: [0, 0, 0] })
+    expect(refused.reason).toBe(PACK)
+    expect(site(refused.world).edits).toHaveLength(2)
+    const dug = run(
+      give(world, { stone: STACK_LIMIT - 1 }),
+      { kind: 'dig', at: [0, 0, 0] },
+      [0, 0, 0],
+    )
+    expect(site(dug).edits).toHaveLength(3)
+    expect(countOf(dug, 'stone')).toBe(STACK_LIMIT)
+    expect(parseWorld(JSON.parse(JSON.stringify(dug)))).toEqual(dug)
+  })
+
+  it('recovers what fits and leaves the rest of the bag for one later take', () => {
+    let world = arrived()
+    const bag = {
+      id: world.nextId,
+      at: [0, 0, 0] as V3,
+      site: site(world).id,
+      items: { wood: 12, axe: 1 },
+    }
+    world = give({ ...world, nextId: bag.id + 1, bags: [bag] }, { wood: STACK_LIMIT })
+    const part = act(world, [0, 0, 0], { kind: 'recover', id: bag.id })
+    expect(part.ok).toBe(true)
+    expect(part.world.bags).toHaveLength(1)
+    expect(part.world.bags[0]?.items).toEqual({ wood: 12 })
+    expect(countOf(part.world, 'axe')).toBe(1)
+    expect(countOf(part.world, 'wood')).toBe(STACK_LIMIT)
+    expect(parseWorld(JSON.parse(JSON.stringify(part.world)))).toEqual(part.world)
+    const again = act(part.world, [0, 0, 0], { kind: 'recover', id: bag.id })
+    expect(again.reason).toBe(PACK)
+    expect(again.world.bags[0]?.items).toEqual({ wood: 12 })
+    const cleared = run(
+      give(part.world, { wood: STACK_LIMIT - 12 }),
+      { kind: 'recover', id: bag.id },
+      [0, 0, 0],
+    )
+    expect(cleared.bags).toEqual([])
+    expect(countOf(cleared, 'wood')).toBe(STACK_LIMIT)
+    expect(act(cleared, [0, 0, 0], { kind: 'recover', id: bag.id }).reason).toBe('Gone')
+  })
+
+  it('will not fell a tree by forgetting an older drop', () => {
+    let world = arrived()
+    const tree = { id: 't:fresh', at: [2, 0, 0] as V3, size: 1 }
+    const drops = Array.from({ length: LIMITS.drops }, (_, id) => ({
+      id: id + 1,
+      item: 'wood' as const,
+      count: 1,
+      at: [0, 0, 0] as V3,
+    }))
+    world = {
+      ...world,
+      nextId: LIMITS.drops + 1,
+      removed: [],
+      sites: world.sites.map((s) => ({ ...s, drops, damage: [[tree.id, 3.5] as const] })),
+    }
+    const kept = world.sites[0]?.drops[0]?.id
+    const refused = act(world, [0, 0, 0], { kind: 'harvest-tree', tree })
+    expect(refused.reason).toBe('The ground holds no more')
+    expect(refused.world.removed).not.toContain(tree.id)
+    expect(refused.world.sites[0]?.drops[0]?.id).toBe(kept)
+    expect(refused.world.sites[0]?.drops).toHaveLength(LIMITS.drops)
   })
 })

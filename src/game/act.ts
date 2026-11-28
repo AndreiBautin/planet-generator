@@ -216,6 +216,24 @@ function addItem(
   return { inventory: { ...inventory, [item]: have + taken }, left: count - taken }
 }
 
+const PACK = 'No room to carry that'
+const GROUND = 'The ground holds no more'
+
+/** Every gained stack fits, or nothing is returned. */
+function takeAll(
+  inventory: World['inventory'],
+  gains: readonly (readonly [Item, number])[],
+): World['inventory'] | undefined {
+  let next = inventory
+  for (const [item, count] of gains) {
+    if (count <= 0) continue
+    const added = addItem(next, item, count)
+    if (added.left > 0) return undefined
+    next = added.inventory
+  }
+  return next
+}
+
 const affords = (world: World, cost: Cost): boolean =>
   Object.entries(cost).every(([item, n]) => isItem(item) && countOf(world, item) >= n)
 
@@ -342,11 +360,14 @@ export function act(world: World, at: V3, command: Command): ActResult {
         tree.at[1] + 0.3,
         tree.at[2] + ((at[2] - tree.at[2]) / toward) * 1.2,
       ]
+      const logs = Math.round(3 + tree.size * 3)
+      const twigs = hashUnit(tree.id) < 0.5 ? 1 : 0
+      if (site.drops.length + 1 + (twigs > 0 ? 1 : 0) > LIMITS.drops) return fail(world, GROUND)
       const felled = rememberRemoval(here, tree.id)
       if (felled === undefined) return fail(world, FULL)
       let next = withSite(felled, (s) => clearDamage(s, tree.id))
-      next = drop(next, 'wood', Math.round(3 + tree.size * 3), fall)
-      if (hashUnit(tree.id) < 0.5) next = drop(next, 'fiber', 1, fall)
+      next = drop(next, 'wood', logs, fall)
+      if (twigs > 0) next = drop(next, 'fiber', twigs, fall)
       return done(next, [`felled:${tree.id}`])
     }
     case 'harvest-prop': {
@@ -357,12 +378,15 @@ export function act(world: World, at: V3, command: Command): ActResult {
       if (prop.kind === 'bush') {
         const last = here.picked.find(([id]) => id === prop.id)
         if (last !== undefined && here.time - last[1] < REGROW) return fail(world, 'Bare for now')
-        const picked = rememberPick(here, prop.id)
-        if (picked === undefined) return fail(world, BUSHES_FULL)
-        let inventory = addItem(here.inventory, 'fiber', 2).inventory
         const berries =
           1 + Math.floor(hashUnit(`${prop.id}:${String(Math.floor(here.time / REGROW))}`) * 3)
-        inventory = addItem(inventory, 'berry', berries).inventory
+        const inventory = takeAll(here.inventory, [
+          ['fiber', 2],
+          ['berry', berries],
+        ])
+        if (inventory === undefined) return fail(world, PACK)
+        const picked = rememberPick(here, prop.id)
+        if (picked === undefined) return fail(world, BUSHES_FULL)
         return done({ ...here, inventory, picked }, [
           `picked:${prop.id}`,
           'gain:fiber:2',
@@ -372,7 +396,8 @@ export function act(world: World, at: V3, command: Command): ActResult {
       if (here.removed.includes(prop.id)) return fail(world, 'Already taken')
       if (prop.kind === 'pebble') {
         const n = prop.size > 1 ? 2 : 1
-        const inventory = addItem(here.inventory, 'stone', n).inventory
+        const inventory = takeAll(here.inventory, [['stone', n]])
+        if (inventory === undefined) return fail(world, PACK)
         const taken = rememberRemoval(here, prop.id)
         if (taken === undefined) return fail(world, FULL)
         return done({ ...taken, inventory }, [`took:${prop.id}`, `gain:stone:${String(n)}`])
@@ -386,6 +411,7 @@ export function act(world: World, at: V3, command: Command): ActResult {
           withSite(here, (s) => setDamage(s, prop.id, work)),
           [`hit:${prop.id}:${(work / needed).toFixed(2)}`],
         )
+      if (site.drops.length >= LIMITS.drops) return fail(world, GROUND)
       const broken = rememberRemoval(here, prop.id)
       if (broken === undefined) return fail(world, FULL)
       let next = withSite(broken, (s) => clearDamage(s, prop.id))
@@ -415,13 +441,27 @@ export function act(world: World, at: V3, command: Command): ActResult {
       if (bag === undefined) return fail(world, 'Gone')
       if (distance(bag.at, at) > REACH + 1.5) return fail(world, 'Too far')
       let inventory: Partial<Record<Item, number>> = here.inventory
+      const remain: Partial<Record<Item, number>> = {}
+      const gained: string[] = []
       for (const [item, n] of Object.entries(bag.items)) {
-        if (isItem(item)) inventory = addItem(inventory, item, n).inventory
+        if (!isItem(item) || n <= 0) continue
+        const added = addItem(inventory, item, n)
+        inventory = added.inventory
+        if (added.left > 0) remain[item] = added.left
+        if (added.left < n) gained.push(`gain:${item}:${String(n - added.left)}`)
       }
-      // Once: the bag is gone with what was in it.
-      return done({ ...here, inventory, bags: here.bags.filter((b) => b.id !== bag.id) }, [
-        `recovered:${String(bag.id)}`,
-      ])
+      if (gained.length === 0) return fail(world, PACK)
+      const emptied = Object.keys(remain).length === 0
+      return done(
+        {
+          ...here,
+          inventory,
+          bags: emptied
+            ? here.bags.filter((b) => b.id !== bag.id)
+            : here.bags.map((b) => (b.id === bag.id ? { ...b, items: remain } : b)),
+        },
+        emptied ? [`recovered:${String(bag.id)}`, ...gained] : gained,
+      )
     }
     case 'craft': {
       const recipe = RECIPES.find((r) => r.makes === command.makes)
@@ -482,10 +522,12 @@ export function act(world: World, at: V3, command: Command): ActResult {
       if (piece === undefined) return fail(world, 'Gone')
       if (piece.kind === 'ice') return fail(world, 'It will melt')
       if (distance(piece.at, at) > BUILD_REACH) return fail(world, 'Too far')
-      let inventory: Partial<Record<Item, number>> = here.inventory
+      const refund: (readonly [Item, number])[] = []
       for (const [item, n] of Object.entries(PIECE_SPECS[piece.kind].cost)) {
-        if (isItem(item)) inventory = addItem(inventory, item, Math.floor(n / 2)).inventory
+        if (isItem(item)) refund.push([item, Math.floor(n / 2)])
       }
+      const inventory = takeAll(here.inventory, refund)
+      if (inventory === undefined) return fail(world, PACK)
       return done(
         withSite({ ...here, inventory }, (s) => ({
           ...s,
@@ -507,12 +549,16 @@ export function act(world: World, at: V3, command: Command): ActResult {
       // Only as many chunks carved as the ground can step aside for.
       if (chunksOf([...site.edits, edit]).length > MAX_CHUNKS)
         return fail(world, 'Dig nearer the ground already dug')
+      const stone = command.kind === 'dig' && site.edits.length % 3 === 2
+      if (stone && takeAll(here.inventory, [['stone', 1]]) === undefined) return fail(world, PACK)
       let next = command.kind === 'fill' ? pay(here, { stone: 1 }) : here
       next = withSite(next, (s) => ({ ...s, edits: [...s.edits, edit] }))
       // Every third spadeful turns up a stone.
       const events = [`${command.kind}:${radius.toFixed(2)}`]
-      if (command.kind === 'dig' && site.edits.length % 3 === 2) {
-        next = { ...next, inventory: addItem(next.inventory, 'stone', 1).inventory }
+      if (stone) {
+        const carried = takeAll(next.inventory, [['stone', 1]])
+        if (carried === undefined) return fail(world, PACK)
+        next = { ...next, inventory: carried }
         events.push('gain:stone:1')
       }
       return done(next, events)
@@ -533,10 +579,11 @@ export function act(world: World, at: V3, command: Command): ActResult {
       if (!fireNear(site.pieces, at, 3)) return fail(world, 'Needs a fire')
       const meat = countOf(here, 'meat')
       if (meat < 1) return fail(world, 'Nothing to cook')
+      if (takeAll(here.inventory, [['cooked', meat]]) === undefined) return fail(world, PACK)
       const paid = pay(here, { meat })
-      return done({ ...paid, inventory: addItem(paid.inventory, 'cooked', meat).inventory }, [
-        `cooked:${String(meat)}`,
-      ])
+      const cooked = takeAll(paid.inventory, [['cooked', meat]])
+      if (cooked === undefined) return fail(world, PACK)
+      return done({ ...paid, inventory: cooked }, [`cooked:${String(meat)}`])
     }
     case 'attack': {
       const creature = site.creatures.find((c) => c.id === command.id)

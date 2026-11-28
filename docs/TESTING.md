@@ -388,6 +388,12 @@ Node; whether Craft was really unseen or an automation artefact is the
 parent's native recheck.
 The final artifact check requests every service-worker precache file (including all normal maps), validates nonempty bytes, and checks HEAD on a missing resource. It also asserts the integrated Worker transport budget and foreign-origin rejection, preventing an older worker worktree build from passing as the hardened release.
 
+A full stack refuses a bush, pebble, dismantle, cook and bonus dig without
+changing the source, then accepts the same action once the stack has room.
+A death bag recovers what fits, keeps the remainder, and is gone only after
+the rest is taken. A fell at `LIMITS.drops` leaves the oldest drop and the
+tree. Each successful world still parses. These checks do not draw the camp.
+
 A cross-review then found two lifecycle gaps: a pointer lock granted after
 Craft opened, the survivor left, or the world changed was kept (the page only
 exited a lock it already held), and keys pressed with Craft open still walked
