@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { newWorld, type World } from '@/game/world'
 import worker from '@/server/worker'
+import { MAX_RESPONSE_BYTES } from '@/shared/transport-limits'
 
 import { createApi, type Answer } from './survival-api'
 
@@ -9,7 +10,7 @@ describe('the survival API client', () => {
   it('rejects oversized, null, foreign-world and stale-revision answers without adopting', async () => {
     const held: World = { ...newWorld('83tzj46'), rev: 5 }
     for (const response of [
-      new Response(' '.repeat(262_145)),
+      new Response(' '.repeat(MAX_RESPONSE_BYTES + 1)),
       Response.json(null),
       Response.json({ ok: true, world: newWorld('93tzj46') }),
       Response.json({ ok: true, world: { ...held, rev: 4 } }),

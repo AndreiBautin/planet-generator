@@ -39,6 +39,9 @@ describe('bounded JSON streams', () => {
 
   it('rejects missing, malformed and interrupted bodies and releases their lock', async () => {
     await expect(boundedJson(null, 16)).rejects.toThrow(TypeError)
+    await expect(boundedJson(new Response(new Uint8Array([34, 255, 34])).body, 16)).rejects.toThrow(
+      TypeError,
+    )
     await expect(boundedJson(new Response('{bad').body, 16)).rejects.toThrow(SyntaxError)
     const broken = new ReadableStream<Uint8Array>({
       start(controller) {

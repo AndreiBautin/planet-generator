@@ -14,6 +14,8 @@ rem ---------------------------------------------------------------
 set "ROOT=%~dp0"
 set "PORT=5185"
 set "APP_URL=http://localhost:%PORT%"
+set "NO_OPEN=0"
+if /I "%~1"=="--no-open" set "NO_OPEN=1"
 
 echo.
 echo === Planet Generator ===
@@ -56,6 +58,7 @@ call :wait_for_port %PORT% "dev server" 60 || goto :fail
 
 echo.
 echo [ready] Opening %APP_URL%
+if "%NO_OPEN%"=="1" exit /b 0
 start "" "%APP_URL%"
 echo.
 echo The server runs in its own window. Close that window to stop it.
@@ -79,7 +82,8 @@ set "WP_LABEL=%~2"
 set /a WP_LEFT=%~3
 <nul set /p "=[wait] Waiting for %WP_LABEL% on port %WP_PORT% "
 :wait_loop
-call :is_port_open %WP_PORT% && (
+powershell -NoProfile -Command "try { $page=Invoke-WebRequest 'http://localhost:%WP_PORT%/' -UseBasicParsing -TimeoutSec 2; $api=Invoke-RestMethod 'http://localhost:%WP_PORT%/api/health' -TimeoutSec 2; if ($page.StatusCode -eq 200 -and $api.app -eq 'terra') { exit 0 }; exit 1 } catch { exit 1 }" >nul 2>&1
+if not errorlevel 1 (
   echo  ok
   exit /b 0
 )
@@ -95,5 +99,5 @@ goto :wait_loop
 
 :fail
 echo.
-pause
+if "%NO_OPEN%"=="0" pause
 exit /b 1

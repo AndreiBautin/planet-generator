@@ -189,7 +189,7 @@ const survival = attachSurvival({
   planet: () => planet,
   dials: () =>
     JSON.stringify(dials) === JSON.stringify(DEFAULT_DIALS) ? '' : Object.values(dials).join('_'),
-  apiBase: document.baseURI,
+  apiBase: config.survivalApi || document.baseURI,
   tell: (message) => {
     hud.toast(message)
   },

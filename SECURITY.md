@@ -28,9 +28,13 @@ Names and text go in by `textContent`.
 | `POST /api/terra/act`      | `{ world, at, command }` | `parseWorld` and `parseCommand`: every field typed and ranged, every list capped; else 400. |
 | `POST /api/terra/simulate` | `{ world, conditions }`  | At most 12 seconds, stepped a quarter second at a time; at most 48 trees.                   |
 
-Bodies over 256 kB are refused (413) by the worker, and over 512 kB by the dev
-middleware before it. JSON only, `no-store`, `nosniff`, no CORS headers: the
-page calls its own origin (`connect-src 'self'` already allows it). The
+Bodies over 1 MiB are refused (413) by both the worker and dev middleware,
+counted incrementally as bytes. Responses have a 2 MiB read budget, allowing
+headroom above a fully populated valid world. JSON only, `no-store`, `nosniff`.
+The Worker-hosted app and development call their own origin. The existing
+GitHub Pages frontend is explicitly allowed credential-free JSON preflights
+to the public Terra host; unrelated origins and cross-origin localhost access
+are refused. CSP names only that additional API host. The
 worker keeps no state, logs nothing, calls nothing outside itself and needs
 no secret. A player can edit their own saved world (it is single-player, with
 no account), so the server checks a world's shape and bounds, not its
@@ -93,4 +97,4 @@ as hostile. The worker's scope is the project's base path.
 ## Reporting
 
 Open a private security advisory on the GitHub repository.
-Survival requests and responses are incrementally read with a 262144-byte cap before parsing. The server rejects foreign browser origins, and the Vite adapter preserves the request authority (including its port). The client keeps at most 16 queued jobs, validates returned seed/revision, and aborts/discards work from earlier world epochs. This is a stateless local-save sandbox, without multiplayer authority or a distributed request-rate limiter.
+Survival requests and responses use the shared transport budgets before parsing. Malformed UTF-8 is rejected. The Vite adapter preserves the request authority (including its port). The client keeps at most 16 queued jobs, validates returned seed/revision, and aborts/discards work from earlier world epochs. This is a stateless local-save sandbox, without multiplayer authority or a distributed request-rate limiter.

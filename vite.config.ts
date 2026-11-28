@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { fileURLToPath, pathToFileURL, URL } from 'node:url'
 
 import { defineConfig, type Connect, type Plugin } from 'vite'
+import { MAX_REQUEST_BYTES } from './src/shared/transport-limits'
 
 /**
  * Port 5185, pinned and strict. LiftOS takes 5184; a framework default
@@ -96,7 +97,7 @@ interface FetchWorker {
 }
 
 /** The largest request body passed on; the worker refuses past its own, smaller cap. */
-const API_BODY_LIMIT = 512 * 1024
+const API_BODY_LIMIT = MAX_REQUEST_BYTES
 
 /**
  * Terra's API on the app's own port: `/api/*` handed to the same Worker

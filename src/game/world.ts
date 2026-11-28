@@ -340,6 +340,13 @@ const readDamage: Reader<readonly [string, number]> = (value) => {
   return n === undefined ? undefined : [value[0], n]
 }
 
+/** Regrowth timestamps use the world's time range, rather than a damage amount. */
+const readPicked: Reader<readonly [string, number]> = (value) => {
+  if (!Array.isArray(value) || value.length !== 2 || !isId(value[0])) return undefined
+  const time = finite(value[1], 0, 1e10)
+  return time === undefined ? undefined : [value[0], time]
+}
+
 const readSite: Reader<Site> = (value) => {
   const r = record(value)
   if (r === undefined) return undefined
@@ -413,7 +420,7 @@ export function parseWorld(value: unknown): World | undefined {
   const player = readPlayer(r.player)
   const inventory = readItems(r.inventory)
   const removed = list(r.removed, LIMITS.removed, (v) => (isId(v) ? v : undefined))
-  const picked = list(r.picked, LIMITS.picked, readDamage)
+  const picked = list(r.picked, LIMITS.picked, readPicked)
   const bags = list(r.bags, LIMITS.bags, readBag)
   const powers = readPowers(r.powers)
   const goals = list(r.goals, LIMITS.goals, (v) =>

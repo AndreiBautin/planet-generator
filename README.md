@@ -73,8 +73,12 @@ origin decides every change (`src/server/worker.ts`). No account.
 
 Double-click **`start-app.bat`** (Windows). It checks for Node and pnpm,
 installs dependencies on first run, refuses to start if port 5185 is taken,
-starts the dev server in its own window and opens
+starts the dev server in its own window, waits for both the page and the actual
+survival API, and opens
 [http://localhost:5185](http://localhost:5185).
+
+`start-app.bat --no-open` performs the same startup and API checks without opening
+another project tab. A port collision fails immediately.
 
 Or by hand:
 

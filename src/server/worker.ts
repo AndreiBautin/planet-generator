@@ -2,6 +2,8 @@ import { act, parseCommand } from '@/game/act'
 import { MAX_BATCH, parseConditions, simulate } from '@/game/simulate'
 import { LIMITS, newWorld, parseWorld, readV3, WORLD_VERSION } from '@/game/world'
 import { boundedJson } from '@/shared/bounded-json'
+import { MAX_REQUEST_BYTES } from '@/shared/transport-limits'
+import { PORTFOLIO_ORIGIN, TERRA_PUBLIC_ORIGIN } from '@/shared/deployment'
 
 /**
  * Terra's server: a fetch-style Worker module. It keeps nothing between
@@ -19,7 +21,7 @@ import { boundedJson } from '@/shared/bounded-json'
  * steps run. A malformed or oversized request is refused whole (400/413);
  * nothing is mended quietly.
  */
-export const MAX_BODY = 262_144
+export const MAX_BODY = MAX_REQUEST_BYTES
 
 const HEADERS = {
   'content-type': 'application/json; charset=utf-8',
@@ -47,9 +49,10 @@ async function handle(request: Request): Promise<Response> {
   const url = new URL(request.url)
   const path = url.pathname.replace(/\/+$/, '')
   const origin = request.headers.get('origin')
+  const pages = url.origin === TERRA_PUBLIC_ORIGIN && origin === PORTFOLIO_ORIGIN
   if (
-    request.headers.get('sec-fetch-site') === 'cross-site' ||
-    (origin !== null && origin !== url.origin)
+    (!pages && request.headers.get('sec-fetch-site') === 'cross-site') ||
+    (origin !== null && origin !== url.origin && !pages)
   )
     return refuse(403, 'origin')
   if (path === '/api/health') {
@@ -63,6 +66,19 @@ async function handle(request: Request): Promise<Response> {
   }
   const actions = ['/api/terra/new', '/api/terra/act', '/api/terra/simulate']
   if (!actions.includes(path)) return refuse(404, 'not found')
+  if (
+    request.method === 'OPTIONS' &&
+    pages &&
+    request.headers.get('access-control-request-method') === 'POST'
+  )
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'access-control-allow-methods': 'POST',
+        'access-control-allow-headers': 'content-type',
+        'cache-control': 'no-store',
+      },
+    })
   if (request.method !== 'POST') return refuse(405, 'method')
   let body: unknown
   try {
@@ -92,10 +108,19 @@ async function handle(request: Request): Promise<Response> {
 
 export default {
   async fetch(request: Request): Promise<Response> {
+    let response: Response
     try {
-      return await handle(request)
+      response = await handle(request)
     } catch {
-      return refuse(500, 'internal')
+      response = refuse(500, 'internal')
     }
+    if (
+      new URL(request.url).origin === TERRA_PUBLIC_ORIGIN &&
+      request.headers.get('origin') === PORTFOLIO_ORIGIN
+    ) {
+      response.headers.set('access-control-allow-origin', PORTFOLIO_ORIGIN)
+      response.headers.set('vary', 'Origin')
+    }
+    return response
   },
 }

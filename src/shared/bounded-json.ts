@@ -27,5 +27,5 @@ export async function boundedJson(
     bytes.set(part, offset)
     offset += part.length
   }
-  return JSON.parse(new TextDecoder().decode(bytes)) as unknown
+  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown
 }

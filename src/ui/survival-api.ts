@@ -3,6 +3,7 @@ import type { V3 } from '@/game/frame'
 import type { Conditions } from '@/game/simulate'
 import { parseWorld, type World } from '@/game/world'
 import { boundedJson } from '@/shared/bounded-json'
+import { MAX_RESPONSE_BYTES } from '@/shared/transport-limits'
 
 /**
  * Talking to Terra's server (src/server/worker.ts) on the page's own origin.
@@ -26,7 +27,6 @@ export interface Answer {
 }
 
 const TIMEOUT_MS = 8000
-const MAX_BODY = 262_144
 const MAX_PENDING = 16
 type RequestBody =
   | { seed: string }
@@ -88,7 +88,7 @@ export function createApi(
           credentials: 'omit',
         })
         if (!response.ok) throw new Error(String(response.status))
-        const payload = await boundedJson(response.body, MAX_BODY)
+        const payload = await boundedJson(response.body, MAX_RESPONSE_BYTES)
         if (typeof payload !== 'object' || payload === null) throw new Error('bad response')
         const raw = payload as Record<string, unknown>
         const world = parseWorld(raw.world)

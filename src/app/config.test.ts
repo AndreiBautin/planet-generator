@@ -3,6 +3,21 @@ import { describe, expect, it } from 'vitest'
 import { parseConfig } from './config'
 
 describe('configuration', () => {
+  it('uses only the declared public Worker override and otherwise stays same-origin', () => {
+    expect(parseConfig({}, false).config.survivalApi).toBe('')
+    for (const url of [
+      'https://terra.andreibautin94.chatgpt.site',
+      'https://terra.andreibautin94.chatgpt.site/',
+    ])
+      expect(parseConfig({ VITE_TERRA_API_BASE: url }, false).config.survivalApi).toBe(
+        'https://terra.andreibautin94.chatgpt.site/',
+      )
+    for (const value of ['https://elsewhere.test/', 42, 'javascript:bad']) {
+      const result = parseConfig({ VITE_TERRA_API_BASE: value }, false)
+      expect(result.config.survivalApi).toBe('')
+      expect(result.warnings).toHaveLength(1)
+    }
+  })
   it('defaults to warn in a build and debug in development', () => {
     expect(parseConfig({}, false).config.logLevel).toBe('warn')
     expect(parseConfig({}, true).config.logLevel).toBe('debug')
@@ -16,6 +31,7 @@ describe('configuration', () => {
         assetBase: '/',
         developer: false,
         build: 'dev',
+        survivalApi: '',
       },
       warnings: [],
     })
