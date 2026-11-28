@@ -1094,6 +1094,184 @@
       .dials[hidden] {
         display: none;
       }
+      /* New planet: a type and the four dials, a draft until Generate.
+         In the dock like the dials, scrolling inside itself on a short
+         screen so the page never does. */
+      .creator {
+        width: 100%;
+        max-width: 440px;
+        max-height: calc(100dvh - max(68px, env(safe-area-inset-bottom)) - 140px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        box-sizing: border-box;
+        padding: 16px 18px 14px;
+        border-radius: var(--radius);
+        border: 1px solid var(--edge);
+        border-top-color: var(--edge-top);
+        background: var(--glass-strong);
+        backdrop-filter: var(--blur);
+        -webkit-backdrop-filter: var(--blur);
+        box-shadow: var(--shadow);
+      }
+      .creator[hidden] {
+        display: none;
+      }
+      .creator:not([hidden]) {
+        animation: panel-in var(--gentle) var(--ease) both;
+      }
+      .creator-form {
+        display: grid;
+        gap: 14px;
+        margin: 0;
+      }
+      .creator-head h2 {
+        margin: 0;
+        font: 500 13px var(--mono);
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+        color: var(--ink);
+      }
+      .creator-head p {
+        margin: 6px 0 0;
+        font-size: 13px;
+        line-height: 1.45;
+        color: var(--dim);
+      }
+      .creator-kinds {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        min-inline-size: 0;
+      }
+      .creator-kinds legend {
+        padding: 0;
+        margin-bottom: 8px;
+        font: 500 11px var(--mono);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--dim);
+      }
+      .kind-card {
+        position: relative;
+        display: grid;
+        justify-items: center;
+        gap: 6px;
+        padding: 10px 6px 8px;
+        border-radius: var(--radius-small);
+        border: 1px solid var(--edge);
+        background: rgba(255, 255, 255, 0.03);
+        cursor: pointer;
+        transition:
+          border-color var(--quick) var(--ease),
+          background-color var(--quick) var(--ease);
+      }
+      /* The native radio stays, unseen but in the keyboard's reach: the
+         arrows move between types as they would between any radios. */
+      .kind-card input {
+        position: absolute;
+        inset: 0;
+        margin: 0;
+        opacity: 0;
+        cursor: pointer;
+      }
+      .kind-disc {
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        box-shadow:
+          inset -6px -5px 10px rgba(0, 0, 0, 0.55),
+          0 0 0 1px rgba(255, 255, 255, 0.12);
+      }
+      .kind-any {
+        background: conic-gradient(#4f8fc9, #6fa65a, #d9b26f, #e9f1f7, #e0632e, #4f8fc9);
+      }
+      .kind-temperate {
+        background: radial-gradient(circle at 35% 35%, #7cbf6a, #3d7a46 45%, #24527c 75%);
+      }
+      .kind-oceanic {
+        background: radial-gradient(circle at 35% 35%, #5fb3e6, #1f5f9c 50%, #0d2d58 85%);
+      }
+      .kind-arid {
+        background: radial-gradient(circle at 35% 35%, #f0cf8f, #c98d4a 50%, #8a5328 85%);
+      }
+      .kind-frozen {
+        background: radial-gradient(circle at 35% 35%, #ffffff, #cfe4f2 45%, #7fa7c7 85%);
+      }
+      .kind-volcanic {
+        background: radial-gradient(circle at 35% 35%, #ffb066, #b33b16 35%, #2a1712 75%);
+      }
+      .kind-name {
+        font-size: 13px;
+        color: var(--dim);
+      }
+      .kind-card input:checked ~ .kind-name {
+        color: var(--ink);
+      }
+      .kind-card:has(input:checked) {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+      }
+      .kind-card:has(input:focus-visible) {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      @media (hover: hover) {
+        .kind-card:hover {
+          border-color: var(--edge-top);
+        }
+      }
+      .creator-dials {
+        display: grid;
+        gap: 2px;
+      }
+      .creator-dial {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+        column-gap: 12px;
+        font-size: 14px;
+        color: var(--dim);
+      }
+      .creator-dial output {
+        font: 500 12px var(--mono);
+        color: var(--ink);
+        font-variant-numeric: tabular-nums;
+      }
+      .creator-dial input {
+        grid-column: 1 / -1;
+        height: 30px;
+      }
+      .creator-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 10px;
+      }
+      .creator-actions button {
+        min-height: 44px;
+        padding: 0 18px;
+        border-radius: 22px;
+        font-size: 14px;
+      }
+      @media (max-width: 420px) {
+        .creator {
+          padding: 14px 14px 12px;
+          max-height: calc(100dvh - max(40px, env(safe-area-inset-bottom)) - 120px);
+        }
+        .creator-kinds {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .creator:not([hidden]) {
+          animation: none;
+        }
+        .kind-card {
+          transition: none;
+        }
+      }
       .dial {
         display: grid;
         grid-template-columns: 96px 1fr;
@@ -1487,9 +1665,88 @@
           <input id="dial-season" type="range" min="0" max="100" step="1" />
         </label>
       </section>
+      <section class="creator" id="creator" hidden aria-labelledby="creator-title">
+        <form class="creator-form" id="creator-form" aria-describedby="creator-help">
+          <header class="creator-head">
+            <h2 id="creator-title">New planet</h2>
+            <p id="creator-help">
+              A type sets the starting climate; the dials move it from there. A seed to match is
+              found, and its link shown after.
+            </p>
+          </header>
+          <fieldset class="creator-kinds">
+            <legend>Type</legend>
+            <label class="kind-card">
+              <input type="radio" name="creator-kind" value="any" checked />
+              <span class="kind-disc kind-any" aria-hidden="true"></span>
+              <span class="kind-name">Any</span>
+            </label>
+            <label class="kind-card">
+              <input type="radio" name="creator-kind" value="temperate" />
+              <span class="kind-disc kind-temperate" aria-hidden="true"></span>
+              <span class="kind-name">Temperate</span>
+            </label>
+            <label class="kind-card">
+              <input type="radio" name="creator-kind" value="oceanic" />
+              <span class="kind-disc kind-oceanic" aria-hidden="true"></span>
+              <span class="kind-name">Ocean</span>
+            </label>
+            <label class="kind-card">
+              <input type="radio" name="creator-kind" value="arid" />
+              <span class="kind-disc kind-arid" aria-hidden="true"></span>
+              <span class="kind-name">Desert</span>
+            </label>
+            <label class="kind-card">
+              <input type="radio" name="creator-kind" value="frozen" />
+              <span class="kind-disc kind-frozen" aria-hidden="true"></span>
+              <span class="kind-name">Frozen</span>
+            </label>
+            <label class="kind-card">
+              <input type="radio" name="creator-kind" value="volcanic" />
+              <span class="kind-disc kind-volcanic" aria-hidden="true"></span>
+              <span class="kind-name">Volcanic</span>
+            </label>
+          </fieldset>
+          <div class="creator-dials">
+            <div class="creator-dial">
+              <label for="creator-water">Water</label>
+              <output id="creator-water-out" for="creator-water">55</output>
+              <input id="creator-water" type="range" min="0" max="100" step="1" value="55" />
+            </div>
+            <div class="creator-dial">
+              <label for="creator-temperature">Temperature</label>
+              <output id="creator-temperature-out" for="creator-temperature">0</output>
+              <input
+                id="creator-temperature"
+                type="range"
+                min="-100"
+                max="100"
+                step="1"
+                value="0"
+              />
+            </div>
+            <div class="creator-dial">
+              <label for="creator-roughness">Roughness</label>
+              <output id="creator-roughness-out" for="creator-roughness">50</output>
+              <input id="creator-roughness" type="range" min="0" max="100" step="1" value="50" />
+            </div>
+            <div class="creator-dial">
+              <label for="creator-season">Season</label>
+              <output id="creator-season-out" for="creator-season">25 · equinox</output>
+              <input id="creator-season" type="range" min="0" max="100" step="1" value="25" />
+            </div>
+          </div>
+          <div class="creator-actions">
+            <button type="button" id="creator-cancel">Cancel</button>
+            <button type="submit" class="primary" id="creator-generate">Generate</button>
+          </div>
+        </form>
+      </section>
       <nav class="actions" aria-label="Planet">
         <button type="button" id="tune" aria-pressed="false" aria-controls="dials">Tune</button>
-        <button type="button" id="new">New planet</button>
+        <button type="button" id="new" aria-expanded="false" aria-controls="creator">
+          New planet
+        </button>
         <button type="button" id="fly" aria-pressed="false">Fly</button>
         <button type="button" id="tour" aria-pressed="false">Tour</button>
         <button type="button" id="share">Share</button>
