@@ -25,6 +25,8 @@ export interface SurvivalHud {
   readonly craft: (world: World | undefined, open: boolean) => void
   readonly craftOpen: () => boolean
   readonly dead: (dead: boolean) => void
+  /** Say what the mouse does now: how to look and how to act. */
+  readonly mouse: (mode: 'free' | 'captured' | 'refused' | 'touch') => void
 }
 
 export interface HudHandlers {
@@ -81,6 +83,18 @@ export function attachSurvivalHud(handlers: HudHandlers): SurvivalHud {
   const server = el('sv-server')
   const craft = el('sv-craft')
   const dead = el('sv-dead')
+  // The screen's buttons never keep the keyboard: a press does not move
+  // focus to them, so Space and Enter stay the survivor's and cannot press
+  // a button again, and a click on one is never a swing in the world.
+  root?.addEventListener('mousedown', (event) => {
+    if (event.target instanceof Element && event.target.closest('button') !== null)
+      event.preventDefault()
+  })
+  root?.addEventListener('click', (event) => {
+    const button = event.target instanceof Element ? event.target.closest('button') : null
+    if (button instanceof HTMLButtonElement) button.blur()
+  })
+  const help = el('sv-help')
   el('sv-craft-button')?.addEventListener('click', handlers.onToggleCraft)
   el('sv-eat')?.addEventListener('click', handlers.onEat)
   el('sv-takeoff')?.addEventListener('click', handlers.onTakeOff)
@@ -195,6 +209,26 @@ export function attachSurvivalHud(handlers: HudHandlers): SurvivalHud {
     craftOpen: () => open,
     dead: (on) => {
       if (dead !== null) dead.hidden = !on
+    },
+    mouse: (mode) => {
+      if (help === null) return
+      const text =
+        mode === 'captured'
+          ? 'Mouse: look · click use · right-click undo/place · Esc frees the mouse'
+          : mode === 'refused'
+            ? 'Mouse not captured: drag to look · click without dragging to use'
+            : mode === 'touch'
+              ? 'Drag to look · pad to walk · Use to act'
+              : 'Click the view to take the mouse and look around'
+      const keys =
+        'WASD move · Space jump/rise · Shift run · F fly · 1–6 choose · R turn piece · E pick up'
+      const full =
+        mode === 'touch'
+          ? text
+          : `${text}
+${keys}`
+      if (help.textContent !== full) help.textContent = full
+      help.dataset.mouse = mode
     },
   }
 }

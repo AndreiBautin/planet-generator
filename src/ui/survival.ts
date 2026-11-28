@@ -39,6 +39,7 @@ import type { Rig } from './rig'
 import { createApi, type Answer } from './survival-api'
 import { attachSurvivalHud, itemLabel } from './survival-hud'
 import { loadWorld, placeKey, saveWorld } from './survival-store'
+import { attachKeys, CLICK_SLOP, requestCapture, slotOf } from './survival-input'
 import {
   eyeOf,
   facing,
@@ -123,7 +124,6 @@ export function attachSurvival(parts: SurvivalParts): Survival {
   let cacheAt = 0
   let treesAt = 0
   let propsAt = 0
-  let keys = new Set<string>()
   let pad: readonly [number, number] = [0, 0]
   let jumpTap = false
   let trees: { id: string; at: V3; height: number }[] = []
@@ -437,6 +437,30 @@ export function attachSurvival(parts: SurvivalParts): Survival {
       case 'new-camp':
         parts.tell('A new camp')
         return
+      case 'fire':
+        parts.tell('Fire set')
+        return
+      case 'ice':
+        parts.tell('Ice formed')
+        return
+      case 'tk':
+        parts.tell('Set down')
+        return
+      case 'shove':
+        parts.tell('Shoved')
+        return
+      case 'built':
+        parts.tell('Built')
+        return
+      case 'dig':
+        parts.tell('Dug')
+        return
+      case 'fill':
+        parts.tell('Filled')
+        return
+      case 'hit':
+        parts.tell(`Working · ${String(Math.round(Number(b ?? 0) * 100))}%`)
+        return
       default:
         return
     }
@@ -456,7 +480,10 @@ export function attachSurvival(parts: SurvivalParts): Survival {
 
   const send = (command: Command): void => {
     if (world === undefined || body === undefined) return
-    if (pending > 2) return
+    if (pending > 2) {
+      parts.tell('Waiting for the server…')
+      return
+    }
     pending += 1
     const at = (): V3 => body?.at ?? [0, 0, 0]
     void api.act(at, command).then((answer) => {
@@ -535,6 +562,7 @@ export function attachSurvival(parts: SurvivalParts): Survival {
   // --- The body, every frame ---------------------------------------------------
 
   const intent = (): Intent => {
+    const keys = keyboard.held()
     const k = (code: string): number => (keys.has(code) ? 1 : 0)
     const forward = k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown') + pad[1]
     const strafe = k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft') + pad[0]
@@ -938,7 +966,21 @@ export function attachSurvival(parts: SurvivalParts): Survival {
   const toggleCraft = (): void => {
     const open = !hud.craftOpen()
     hud.craft(world, open)
-    if (open) document.exitPointerLock()
+    if (open) {
+      // A panel takes the hands off the controls: nothing keeps walking.
+      keyboard.clear()
+      if (document.pointerLockElement === parts.canvas) document.exitPointerLock()
+    }
+    hudNow()
+  }
+
+  const toggleFly = (): void => {
+    if (flyWanted) {
+      flyWanted = false
+      return
+    }
+    if (energyNow() > 3) flyWanted = true
+    else parts.tell('Not enough energy to fly')
   }
 
   // --- The screen ---------------------------------------------------------------
@@ -983,6 +1025,7 @@ export function attachSurvival(parts: SurvivalParts): Survival {
       .join(' · ')
     hud.server(api.status(), detail)
     hud.prompt(describe())
+    hud.mouse(coarse() ? 'touch' : mouse)
   }
 
   // --- Coming and going -------------------------------------------------------------
@@ -1051,8 +1094,7 @@ export function attachSurvival(parts: SurvivalParts): Survival {
           hud.show(true)
           parts.onWalking(true)
           hudNow()
-          if (!window.matchMedia('(pointer: coarse)').matches)
-            void parts.canvas.requestPointerLock()
+          if (!coarse()) capture()
         })
     }
     if (world === undefined) {
@@ -1089,7 +1131,9 @@ export function attachSurvival(parts: SurvivalParts): Survival {
     rising = false
     active = false
     held = undefined
-    keys = new Set()
+    keyboard.clear()
+    mouse = 'free'
+    down = undefined
     view.showGhost(undefined)
     hud.show(false)
     hud.craft(world, false)
@@ -1125,57 +1169,98 @@ export function attachSurvival(parts: SurvivalParts): Survival {
 
   // --- Input ----------------------------------------------------------------------
 
-  window.addEventListener('keydown', (event) => {
-    if (!active || event.target instanceof HTMLInputElement) return
-    const code = event.code
-    if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code))
-      event.preventDefault()
-    if (event.repeat) {
-      keys.add(code)
-      return
-    }
-    keys.add(code)
-    const digit = /^Digit([1-6])$/.exec(code)
-    if (digit !== null) choose(SLOTS[Number(digit[1]) - 1] ?? 'hand')
-    else if (code === 'KeyF') flyWanted = !flyWanted && energyNow() > 3
-    else if (code === 'KeyR') {
+  const onKey = (name: string): void => {
+    const chosen = slotOf(name)
+    if (chosen !== undefined) choose(SLOTS[chosen] ?? 'hand')
+    else if (name === 'KeyF') toggleFly()
+    else if (name === 'KeyR') {
       if (slot === 'build') buildKind += 1
       else buildTurn += Math.PI / 2
-    } else if (code === 'KeyE') {
+    } else if (name === 'KeyE') {
       if (target !== undefined) use(target)
-    } else if (code === 'KeyQ') eat()
-    else if (code === 'KeyG') send({ kind: 'cook' })
-    else if (code === 'Tab') toggleCraft()
-    else if (code === 'KeyT') takeOff()
-    else if (code === 'Escape' && hud.craftOpen()) hud.craft(world, false)
+    } else if (name === 'KeyQ') eat()
+    else if (name === 'KeyG') send({ kind: 'cook' })
+    else if (name === 'Tab') toggleCraft()
+    else if (name === 'KeyT') takeOff()
+    else if (name === 'Escape' && hud.craftOpen()) toggleCraft()
+    hudNow()
+  }
+  const keyboard = attachKeys(window, () => active, onKey)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) keyboard.clear()
+  })
+
+  /**
+   * The mouse: `captured` looks by moving and acts by clicking; `free` asks
+   * for it on the next click on the view (that click only asks); `refused`
+   * — the browser would not give it, or has none to give — looks by
+   * dragging and acts by a click that does not drag.
+   */
+  let mouse: 'free' | 'captured' | 'refused' = 'free'
+  let down: { x: number; y: number; button: number; dragged: boolean } | undefined
+  const coarse = (): boolean => window.matchMedia('(pointer: coarse)').matches
+  const press = (button: number): void => {
+    if (button === 0) primary()
+    else if (button === 2) secondary()
+  }
+  const capture = (): void => {
+    void requestCapture(parts.canvas).then((result) => {
+      if (result === 'captured' || !active) return
+      mouse = 'refused'
+      parts.tell('The browser kept the mouse · drag to look, click to act')
+      hudNow()
+    })
+  }
+  document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement === parts.canvas) mouse = 'captured'
+    else if (mouse === 'captured') mouse = 'free'
     hudNow()
   })
-  window.addEventListener('keyup', (event) => {
-    keys.delete(event.code)
-  })
-  window.addEventListener('blur', () => {
-    keys.clear()
+  document.addEventListener('pointerlockerror', () => {
+    if (!active) return
+    mouse = 'refused'
+    hudNow()
   })
   parts.canvas.addEventListener('mousedown', (event) => {
-    if (!active || window.matchMedia('(pointer: coarse)').matches) return
-    if (document.pointerLockElement !== parts.canvas) {
-      void parts.canvas.requestPointerLock()
+    if (!active || coarse()) return
+    if (hud.craftOpen()) {
+      // A click on the view puts the panel away; it is not a swing.
+      toggleCraft()
       return
     }
-    if (event.button === 0) primary()
-    else if (event.button === 2) secondary()
+    if (document.pointerLockElement === parts.canvas) {
+      press(event.button)
+      return
+    }
+    if (mouse === 'refused') {
+      down = { x: event.clientX, y: event.clientY, button: event.button, dragged: false }
+      return
+    }
+    capture()
+  })
+  window.addEventListener('mouseup', (event) => {
+    const was = down
+    down = undefined
+    if (!active || was === undefined || was.dragged || event.button !== was.button) return
+    press(was.button)
   })
   parts.canvas.addEventListener('contextmenu', (event) => {
     if (active) event.preventDefault()
   })
   document.addEventListener('mousemove', (event) => {
-    if (!active || body === undefined || document.pointerLockElement !== parts.canvas) return
-    body = look(body, -event.movementX * 0.0024, -event.movementY * 0.0024)
+    if (!active || body === undefined) return
+    if (document.pointerLockElement === parts.canvas) {
+      body = look(body, -event.movementX * 0.0024, -event.movementY * 0.0024)
+      return
+    }
+    if (mouse !== 'refused' || down === undefined) return
+    if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > CLICK_SLOP) down.dragged = true
+    if (down.dragged) body = look(body, -event.movementX * 0.004, -event.movementY * 0.004)
   })
-  document.addEventListener(
+  parts.canvas.addEventListener(
     'wheel',
     (event) => {
-      if (!active || slot !== 'build') return
+      if (!active || slot !== 'build' || hud.craftOpen()) return
       buildKind += event.deltaY > 0 ? 1 : BUILDABLE.length - 1
       hudNow()
     },
@@ -1216,9 +1301,7 @@ export function attachSurvival(parts: SurvivalParts): Survival {
   document.getElementById('sv-t-jump')?.addEventListener('click', () => {
     jumpTap = true
   })
-  document.getElementById('sv-t-fly')?.addEventListener('click', () => {
-    flyWanted = !flyWanted && energyNow() > 3
-  })
+  document.getElementById('sv-t-fly')?.addEventListener('click', toggleFly)
 
   window.setInterval(() => {
     if (active || !view.root.visible || document.hidden) return

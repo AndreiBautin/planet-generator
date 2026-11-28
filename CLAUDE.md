@@ -313,6 +313,14 @@ decision, in the commit message.
 - **Saves are `ui/survival-store.ts` only** (lint), keyed by seed and
   dials; an unreadable save is left untouched and survival refuses to
   start rather than overwrite it.
+- **On-foot keys go through `attachKeys`** (`ui/survival-input.ts`): named
+  by `event.code`, or by `event.key` when the code is empty or
+  `Unidentified`; number-pad digits are the row digits; Ctrl/Alt/Meta
+  chords and typed fields are left alone; held keys are cleared on blur,
+  a hidden page, opening Craft and leaving. The mouse is `free` (a click
+  only asks for capture), `captured`, or `refused` (drag to look, click
+  to act) — a refused capture is said, never a click that does nothing.
+  HUD buttons never take focus, so Space and Enter cannot press them again.
 - **Port 5185 serves the API too**: the `terra-api` plugin in
   `vite.config.ts` runs the same worker under dev (`ssrLoadModule`) and
   preview (`dist-server/worker.js`). `pnpm build` makes both bundles.

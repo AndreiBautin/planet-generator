@@ -367,3 +367,19 @@ in or a stitched edge can be centimetres off for a moment). Native visual
 review is the parent's.
 `src/shared/bounded-json.test.ts` checks UTF-8 chunk boundaries, actual byte limits, cancellation, malformed JSON and lock release after interrupted reads. Worker tests send length-less multibyte streams and foreign origins. Survival client tests reject wrong-seed/stale-revision replies, bound pending requests, abort old work on reset, and prevent status-listener reentrancy from adopting a discarded world. These CPU tests do not establish the rendered survival loop.
 A full-capacity World fixture exercises every storage list through the real Worker and checks request/response budgets. Long-running regrowth timestamps survive JSON reload past 1000 seconds. Pages integration tests cover the exact public origin, preflight, unrelated-origin rejection, local-server rejection and absence of credential permission. Configuration tests reject an undeclared API base rather than silently redirect browser data.
+
+### On-foot input (2026-11-28)
+
+A native check found key 5 not choosing Fire, Craft not seen opening after
+Escape, and canvas clicks not confirming a cast. In the source: keys were read
+by `event.code` only (an empty, `Unidentified` or `Numpad5` code did nothing),
+a HUD button kept focus after a click so Space or Enter pressed it again, held
+keys outlived the Craft panel and a hidden page, and a refused pointer lock
+left every click on the view asking for the lock again and never acting; a
+cast that worked said nothing. `ui/survival-input.test.ts` drives the actual
+listeners (`attachKeys`) with dispatched events: code, key-only,
+`Unidentified` and number-pad digits, repeat, release by meaning, chords,
+typed fields, inactive state, blur, and every outcome of `requestCapture`.
+The DOM wiring in `survival.ts` (mouse modes, Craft, HUD focus) is not run in
+Node; whether Craft was really unseen or an automation artefact is the
+parent's native recheck.
