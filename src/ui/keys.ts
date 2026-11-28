@@ -5,7 +5,7 @@
  * flight — then P and M work anywhere outside a text field, and arrows,
  * WASD and Escape steer and land a glide.
  */
-type Sheet = 'map' | 'atlas' | 'system' | 'postcard' | 'none'
+type Sheet = 'map' | 'atlas' | 'system' | 'postcard' | 'creator' | 'none'
 
 export interface KeyState {
   readonly open: Sheet
@@ -18,7 +18,10 @@ export interface KeyState {
 
 export type KeyAction =
   | { readonly kind: 'none' }
-  | { readonly kind: 'close-map' | 'close-atlas' | 'close-system' | 'close-postcard' }
+  | {
+      readonly kind:
+        'close-map' | 'close-atlas' | 'close-system' | 'close-postcard' | 'close-creator'
+    }
   | { readonly kind: 'send-postcard' | 'picture' | 'map' | 'land' }
   | { readonly kind: 'nudge'; readonly turn: number; readonly climb: number }
 
@@ -40,6 +43,8 @@ const isM = (key: string): boolean => key === 'm' || key === 'M'
 
 export function keyAction(key: string, state: KeyState): KeyAction {
   switch (state.open) {
+    case 'creator':
+      return key === 'Escape' ? { kind: 'close-creator' } : NONE
     case 'map':
       return key === 'Escape' || isM(key) ? { kind: 'close-map' } : NONE
     case 'atlas':

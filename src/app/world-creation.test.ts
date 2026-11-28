@@ -18,6 +18,17 @@ function stream(): () => Seed {
 }
 
 describe('findSeedForKind', () => {
+  it('accepts the first matching candidate without consuming another seed', () => {
+    const candidate = stream()()
+    let draws = 0
+    expect(
+      findSeedForKind(createPlanet(candidate).kind, () => {
+        draws += 1
+        return candidate
+      }),
+    ).toBe(candidate)
+    expect(draws).toBe(1)
+  })
   it('returns a seed whose planet is each real kind', () => {
     const found = new Map<PlanetKind, Seed>()
     for (const kind of PLANET_KINDS) {

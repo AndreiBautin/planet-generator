@@ -5,14 +5,23 @@ check, the tests with coverage, and the build. The gate is the pre-push hook
 (`.githooks/pre-push`) and CI (`.github/workflows/ci.yml`), which run the same
 command so they cannot disagree.
 
-This documentation change did not run `pnpm verify` and did not open a
-browser. Native phone checks, share sheets, and visual acceptance of the
-restored explorer were not performed here. Acceptance counts belong in a
-later note, when a run has actually produced them.
-
 The on-foot survival checks that used to lead this file are not the
 explorer's acceptance. They were incomplete as native play, and they are
 not re-certified. The archive is [FUTURE-SURVIVAL.md](FUTURE-SURVIVAL.md).
+
+## World creator and desktop flight
+
+`app/world-creation.test.ts` checks actual planet kinds, bounded seed search
+and shared-link reproduction. `ui/world-creator.test.ts` checks draft parsing
+and outputs. `ui/keys.test.ts` keeps Escape in the creator from landing the
+flight and leaves native form keys alone. `ui/controls.test.ts` exercises
+real event dispatch without a button press and cancels stale input after
+focus/capture loss. `ui/rig.test.ts` checks mouse-only turning and suppression
+when panels open, postcards hold, or tours run.
+
+These Node tests do not certify visual layout, mobile touch feel or GPU
+smoothness. Those require native renderer acceptance; neither a source test
+nor an HTTP response proves them.
 
 ## What is prioritised
 

@@ -157,7 +157,11 @@ const DEEP_ENOUGH = 0.0042
 const clamp = (value: number, low: number, high: number): number =>
   Math.min(high, Math.max(low, value))
 
-export function createRig(clock: Clock, ground: () => Ground): Rig {
+export function createRig(
+  clock: Clock,
+  ground: () => Ground,
+  mayPoint: () => boolean = () => true,
+): Rig {
   // Under the sea, the glide flies over the sea bed and under a ceiling
   // just below the surface (`submerge`).
   let under: Ground | undefined
@@ -286,6 +290,20 @@ export function createRig(clock: Clock, ground: () => Ground): Rig {
   }
 
   const gestures: GestureHandlers = {
+    point: (point) => {
+      if (
+        point === undefined ||
+        held !== undefined ||
+        !steersGlide(flight) ||
+        touring ||
+        !mayPoint() ||
+        glide === undefined
+      )
+        return
+      // Every small motion steers, wherever the cursor is. Use the existing
+      // damped flight response, with no screen-centre dead zone or edge stick.
+      glide = steer(glide, point.x * 1.8, point.y * 1.8, 1)
+    },
     grab: () => {
       takeOver()
       if (!steersGlide(flight)) orbit = grab(orbit)
@@ -298,8 +316,9 @@ export function createRig(clock: Clock, ground: () => Ground): Rig {
         glide = stillGlide(turned, groundNow(), turned.altitude, turned.pitch - (dy / h) * 1.2)
         return
       }
-      if (steersGlide(flight) && glide !== undefined) glide = steer(glide, dx, dy, height)
-      else orbit = drag(orbit, dx, dy, seconds, height)
+      if (steersGlide(flight) && glide !== undefined) {
+        glide = steer(glide, dx, dy, height)
+      } else orbit = drag(orbit, dx, dy, seconds, height)
     },
     release: (sinceMove) => {
       if (!steersGlide(flight)) orbit = release(orbit, sinceMove)

@@ -82,6 +82,24 @@ exactly that state. A control that needs only the rig and the planet gets a
 file of its own (`ui/dive-button.ts`, `ui/clip-button.ts`); one that
 changes which world is shown stays in `main.ts`, where that state lives.
 
+## Creating a world
+
+`index.html` holds the compact creator. `ui/world-creator.ts` keeps type and
+four numeric dials as a draft until Generate. `main.ts` asks
+`app/world-creation.ts` for a seed whose existing `createPlanet` kind matches
+the selection. The search draws at most 256 candidates from injected entropy;
+failure leaves the draft open. No kind override is added to generation or links.
+The accepted seed and dials go through `linkFor`, history, and the existing
+worker/renderer pipeline. Cancel changes neither the world nor its address.
+
+Desktop flight uses mouse movement without a button press, wherever the
+cursor is. `ui/controls.ts` reports relative deltas in screen-height units;
+`ui/rig.ts` admits them only during manual flight, with the existing damped
+`steer` response. There is no centre dead zone or sustained edge stick.
+Entering the canvas establishes a fresh baseline, so crossing from a panel
+cannot cause a jump. Touch and orbit still drag; tours and held postcards
+ignore hover. Land continues to return to orbit.
+
 ## The rules are lint errors, not prose
 
 `eslint.config.js` enforces, each with a message saying why:

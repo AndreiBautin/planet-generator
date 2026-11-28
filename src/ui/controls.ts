@@ -11,6 +11,8 @@ import type { Clock } from '@/app/clock'
  * caller's to know.
  */
 export interface GestureHandlers {
+  /** Mouse movement in screen-height units, without a held button. Undefined resets entry. */
+  readonly point?: (point: { readonly x: number; readonly y: number } | undefined) => void
   /** A finger landed. */
   readonly grab: () => void
   /** A finger moved by (dx, dy) pixels over `seconds`, on a target `height` pixels tall. */
@@ -34,6 +36,7 @@ export function attachGestures(
 ): () => void {
   let lastMoveAt = clock.now()
   const pointers = new Map<number, Point>()
+  let mouse: Point | undefined
 
   const gap = (): number => {
     const [a, b] = [...pointers.values()]
@@ -41,6 +44,8 @@ export function attachGestures(
   }
 
   const down = (event: PointerEvent): void => {
+    mouse = undefined
+    handlers.point?.(undefined)
     target.setPointerCapture(event.pointerId)
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
     handlers.grab()
@@ -48,6 +53,19 @@ export function attachGestures(
   }
 
   const move = (event: PointerEvent): void => {
+    if (event.pointerType === 'mouse' && pointers.size === 0) {
+      const previous = mouse
+      mouse = { x: event.clientX, y: event.clientY }
+      // The entry event establishes a baseline; returning from a button or
+      // another window must not turn by the gap across the screen.
+      if (previous !== undefined) {
+        const height = Math.max(1, target.clientHeight)
+        handlers.point?.({
+          x: (event.clientX - previous.x) / height,
+          y: (event.clientY - previous.y) / height,
+        })
+      }
+    }
     const before = pointers.get(event.pointerId)
     if (before === undefined) return
     const now = clock.now()
@@ -69,6 +87,7 @@ export function attachGestures(
   }
 
   const up = (event: PointerEvent): void => {
+    mouse = undefined
     if (!pointers.delete(event.pointerId)) return
     // Lifting one finger of a pinch leaves the other holding on; only the
     // last finger lets go.
@@ -80,11 +99,29 @@ export function attachGestures(
     event.preventDefault()
     handlers.wheel(event.deltaY)
   }
+  const neutral = (): void => {
+    mouse = undefined
+    handlers.point?.(undefined)
+  }
+  const cancel = (): void => {
+    neutral()
+    if (pointers.size > 0) handlers.release(Number.POSITIVE_INFINITY)
+    pointers.clear()
+  }
+  const lost = (event: PointerEvent): void => {
+    up(event)
+    neutral()
+  }
 
   target.addEventListener('pointerdown', down)
   target.addEventListener('pointermove', move)
   target.addEventListener('pointerup', up)
   target.addEventListener('pointercancel', up)
+  target.addEventListener('pointerleave', neutral)
+  target.addEventListener('pointercancel', neutral)
+  target.addEventListener('lostpointercapture', lost)
+  window.addEventListener('blur', cancel)
+  document.addEventListener('visibilitychange', cancel)
   target.addEventListener('wheel', scroll, { passive: false })
 
   return () => {
@@ -92,6 +129,11 @@ export function attachGestures(
     target.removeEventListener('pointermove', move)
     target.removeEventListener('pointerup', up)
     target.removeEventListener('pointercancel', up)
+    target.removeEventListener('pointerleave', neutral)
+    target.removeEventListener('pointercancel', neutral)
+    target.removeEventListener('lostpointercapture', lost)
+    window.removeEventListener('blur', cancel)
+    document.removeEventListener('visibilitychange', cancel)
     target.removeEventListener('wheel', scroll)
   }
 }

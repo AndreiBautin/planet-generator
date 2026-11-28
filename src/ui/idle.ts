@@ -17,6 +17,7 @@ export const attachIdle = (body: HTMLElement, clock: Clock): void => {
   let last = clock.now()
   const underWay = (): boolean =>
     (body.classList.contains('flying') || body.classList.contains('touring')) &&
+    body.querySelector('#creator:not([hidden])') === null &&
     !body.classList.contains('postcarding') &&
     !body.classList.contains('systeming')
   const update = (): void => {

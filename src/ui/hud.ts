@@ -8,6 +8,7 @@ import type { Dials, Planet } from '@/generation/planet'
  * this wires it to whoever owns the state, and owns none itself.
  */
 export interface HudHandlers {
+  readonly onTune: () => void
   readonly onNew: () => void
   readonly onShare: () => void
   readonly onDials: (dials: Dials) => void
@@ -59,7 +60,13 @@ export function attachHud(handlers: HudHandlers): Hud {
     season: element('dial-season', HTMLInputElement),
   }
 
-  element('new', HTMLButtonElement).addEventListener('click', handlers.onNew)
+  element('new', HTMLButtonElement).addEventListener('click', () => {
+    if (pending !== undefined) clearTimeout(pending)
+    pending = undefined
+    panel.hidden = true
+    tune.setAttribute('aria-pressed', 'false')
+    handlers.onNew()
+  })
   element('share', HTMLButtonElement).addEventListener('click', handlers.onShare)
   const fly = element('fly', HTMLButtonElement)
   fly.addEventListener('click', handlers.onFly)
@@ -69,6 +76,7 @@ export function attachHud(handlers: HudHandlers): Hud {
   const soundButton = element('sound', HTMLButtonElement)
   soundButton.addEventListener('click', handlers.onSound)
   tune.addEventListener('click', () => {
+    handlers.onTune()
     panel.hidden = !panel.hidden
     tune.setAttribute('aria-pressed', String(!panel.hidden))
   })
@@ -99,6 +107,9 @@ export function attachHud(handlers: HudHandlers): Hud {
 
   return {
     render: (planet) => {
+      // A pending edit belongs to the previous view, never a newly selected world.
+      if (pending !== undefined) clearTimeout(pending)
+      pending = undefined
       // A new name plays its arrival again (the layout read restarts the
       // animation); the same one, a dial moved, does not.
       if (name.textContent !== planet.name) {

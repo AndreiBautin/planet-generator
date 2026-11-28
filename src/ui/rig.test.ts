@@ -174,3 +174,69 @@ describe('the rig between orbit and flight', () => {
     expect(rig.view().blend).toBe(0)
   })
 })
+
+describe('mouse flight', () => {
+  const start = (
+    mayPoint?: () => boolean,
+  ): {
+    rig: ReturnType<typeof createRig>
+    clock: ReturnType<typeof fixedClock>
+  } => {
+    const clock = fixedClock(0)
+    const rig = createRig(clock, () => () => 1, mayPoint)
+    rig.fly({ position: [0, 0, 1], heading: [1, 0, 0] })
+    flyFor(rig, clock, 3)
+    return { rig, clock }
+  }
+
+  it('responds to a small mouse movement without any grab, drag or key', () => {
+    const { rig, clock } = start()
+    const before = rig.viewpoint()?.position
+    rig.gestures.point?.({ x: 0.008, y: 0 })
+    flyFor(rig, clock, 1)
+    expect(rig.viewpoint()?.position).not.toEqual(before)
+    expect(Math.abs(rig.viewpoint()?.heading[1] ?? 0)).toBeGreaterThan(0.03)
+  })
+
+  it('ignores motion over a sheet and never replays it after closing', () => {
+    let allowed = true
+    const { rig, clock } = start(() => allowed)
+    const control = start(() => allowed)
+    rig.gestures.point?.({ x: 0.008, y: 0 })
+    control.rig.gestures.point?.({ x: 0.008, y: 0 })
+    flyFor(rig, clock, 0.3)
+    flyFor(control.rig, control.clock, 0.3)
+    allowed = false
+    rig.gestures.point?.({ x: 0.5, y: -0.5 })
+    flyFor(rig, clock, 3)
+    flyFor(control.rig, control.clock, 3)
+    expect(rig.viewpoint()).toEqual(control.rig.viewpoint())
+    allowed = true
+    flyFor(rig, clock, 1)
+    flyFor(control.rig, control.clock, 1)
+    expect(rig.viewpoint()).toEqual(control.rig.viewpoint())
+  })
+
+  it('never turns a held postcard or interrupts a tour on hover', () => {
+    const { rig, clock } = start()
+    rig.hold('frame')
+    const before = rig.viewpoint()
+    rig.gestures.point?.({ x: 1, y: -1 })
+    flyFor(rig, clock, 2)
+    expect(rig.viewpoint()).toEqual(before)
+    rig.hold(undefined)
+    rig.tour(true)
+    rig.gestures.point?.({ x: 1, y: -1 })
+    expect(rig.touring()).toBe(true)
+  })
+
+  it('allows touch and keyboard steering while hover is gated by Tune', () => {
+    for (const input of ['touch', 'keyboard']) {
+      const { rig, clock } = start(() => false)
+      if (input === 'touch') rig.gestures.drag(8, 0, 1 / 60, 1000)
+      else rig.nudge(0.008, 0)
+      flyFor(rig, clock, 1)
+      expect(Math.abs(rig.viewpoint()?.heading[1] ?? 0)).toBeGreaterThan(0.02)
+    }
+  })
+})

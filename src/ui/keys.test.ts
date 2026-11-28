@@ -6,6 +6,14 @@ const idle: KeyState = { open: 'none', typing: false, flying: false, journeying:
 const flying: KeyState = { ...idle, flying: true }
 
 describe('keyAction', () => {
+  it('closes the creator on Escape without landing or stealing its form keys', () => {
+    const creating: KeyState = { ...flying, open: 'creator', typing: true }
+    expect(keyAction('Escape', creating).kind).toBe('close-creator')
+    for (const key of ['Enter', 'ArrowLeft', 'ArrowDown', ' ', 'w', 'p', 'm']) {
+      expect(keyAction(key, creating).kind).toBe('none')
+      expect(keyAction(key, { ...creating, typing: false }).kind).toBe('none')
+    }
+  })
   it('lets an open sheet take the keys before the flight does', () => {
     expect(keyAction('Escape', { ...flying, open: 'map' }).kind).toBe('close-map')
     expect(keyAction('m', { ...flying, open: 'map' }).kind).toBe('close-map')

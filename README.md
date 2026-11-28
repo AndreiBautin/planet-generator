@@ -2,7 +2,7 @@
 
 Procedural planet explorer.
 
-Press **New planet** and a world is born — continents, seas, ice caps,
+Press **New planet**, choose a type and settings, then **Generate** and a world is born — continents, seas, ice caps,
 clouds and a glowing rim of air — that you can spin with a finger, dive
 down to and fly over, and share with a link. Every planet comes from a
 seed. The same link opens the same world. The planet is generated in this
@@ -36,13 +36,13 @@ device, so there is nothing to download per world.
 
 - **Drag** to turn it, **flick** to let it coast, **pinch** (or scroll) to zoom.
 - **Fly** dives to the ground in the middle of the view and glides on by
-  itself: drag sideways to turn, up and down to climb and dive, pinch to
+  itself: move the mouse to steer without holding a button, or drag on touchscreens. Scroll or pinch to
   change height. **Land** rises back into orbit. Arrow keys (or WASD) and
   Escape work on a keyboard; **?** lists the keys. While flying, **Dive**
   goes under the sea.
 - **Tour** flies itself: to the world's highest peak, largest lake and
   longest river, named as they come into view, then wanders.
-- **New planet** makes another; **Back** returns to the one before.
+- **New planet** opens a draft: Random, Temperate, Ocean, Desert, Frozen or Volcanic, with water, temperature, roughness and season. **Generate** creates it; Cancel or Escape leaves the current world and link untouched. **Back** returns to the one before.
 - **Tune** opens the dials — water, temperature, roughness and season. They
   are in the link too, so a shared planet arrives as you tuned it.
 - **Share** opens the share sheet, or copies the link where there is none.

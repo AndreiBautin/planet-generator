@@ -2,6 +2,7 @@ import type { Vec3 } from '@/generation/cube'
 import { fixedClock, systemClock } from '@/app/clock'
 import { readConfig } from '@/app/config'
 import { linkFor, parseLink, type Shot } from '@/app/link'
+import { findSeedForKind } from '@/app/world-creation'
 import { KINDS } from '@/generation/kinds'
 import { adoptHydrology } from '@/generation/hydrology'
 import { createPlanet, DEFAULT_DIALS, type Dials, type Planet } from '@/generation/planet'
@@ -13,6 +14,7 @@ import { startScene } from '@/render/scene'
 import { logger, setLogLevel } from '@/shared/logger'
 import { attachGestures } from '@/ui/controls'
 import { attachHud } from '@/ui/hud'
+import { attachWorldCreator } from '@/ui/world-creator'
 import { portfolioHref } from '@/ui/portfolio'
 import { keyAction } from '@/ui/keys'
 import { attachIdle } from '@/ui/idle'
@@ -132,7 +134,15 @@ window.addEventListener('pointerdown', () => {
 // Recording is for looking at the planet; the splash would only sit in front of it.
 if (recording) document.body.classList.remove('booting')
 // Over the trees as well as the ground: at its lowest the glide flew through the pines.
-const rig = createRig(clock, () => (direction) => canopyRadiusAt(planet, direction))
+const rig = createRig(
+  clock,
+  () => (direction) => canopyRadiusAt(planet, direction),
+  () =>
+    !document.body.matches('.postcarding, .systeming, .forming') &&
+    document.querySelector(
+      '#creator:not([hidden]), #map:not([hidden]), #atlas:not([hidden]), #system:not([hidden]), #keys:not([hidden]), #dials:not([hidden])',
+    ) === null,
+)
 attachGestures(canvas, clock, rig.gestures)
 const builder = createBuilder(navigator.hardwareConcurrency)
 const scene = startScene(canvas, clock, rig.view, {
@@ -150,6 +160,7 @@ const scene = startScene(canvas, clock, rig.view, {
  * the sea rises a notch would be a show nobody asked for.
  */
 const show = async (born: boolean): Promise<void> => {
+  creator.hide()
   const next = createPlanet(seed, dials)
   planet = next
   // The drainage map from a worker, so the first question of where the
@@ -170,17 +181,16 @@ const show = async (born: boolean): Promise<void> => {
 }
 
 const hud = attachHud({
+  onTune: () => {
+    creator.hide()
+  },
   onNew: () => {
+    if (journeying) return
     letGo()
-    // A new world is born in orbit: rising over the old one first would be
-    // two seconds of a planet that is about to be replaced.
-    rig.cut()
-    hud.flying(false)
-    seed = freshSeed()
-    dials = DEFAULT_DIALS
-    home = seed
-    window.history.pushState(null, '', linkFor(seed, dials, undefined, home))
-    void show(true)
+    mapPanel.hide()
+    atlasPanel.hide()
+    systemPanel.hide()
+    creator.show(dials)
   },
   onShare: () => {
     void shareLink(window.location.href).then((message) => {
@@ -234,6 +244,24 @@ const hud = attachHud({
   },
 })
 
+const creator = attachWorldCreator((kind, nextDials) => {
+  if (journeying) return false
+  const next = findSeedForKind(kind, freshSeed)
+  if (next === undefined) {
+    hud.toast('Could not find that planet type. Please try Generate again.')
+    return false
+  }
+  letGo()
+  rig.cut()
+  hud.flying(false)
+  seed = next
+  dials = nextDials
+  home = seed
+  window.history.pushState(null, '', linkFor(seed, dials, undefined, home))
+  void show(true)
+  return true
+})
+
 rig.onTour((touring) => {
   hud.touring(touring)
 })
@@ -273,6 +301,7 @@ const postcard = attachPostcard({
 })
 
 function openPostcard(): void {
+  creator.hide()
   if (postcard.isOpen()) return
   rig.hold('frame')
   scene.hold(true)
@@ -299,6 +328,7 @@ function closePostcard(): void {
 
 /** Let go of anything holding the view: a postcard being made, or one opened from a link. */
 function letGo(): void {
+  creator.hide()
   closePostcard()
   rig.hold(undefined)
   scene.hold(false)
@@ -448,6 +478,7 @@ const atlasPanel = attachAtlas({
   },
 })
 document.getElementById('atlas-button')?.addEventListener('click', () => {
+  creator.hide()
   atlasPanel.show(atlas, seed)
 })
 
@@ -468,6 +499,7 @@ const mapPanel = attachMap({
   },
 })
 const openMap = (): void => {
+  creator.hide()
   if (journeying || postcard.isOpen() || rig.touring()) return
   const key = `${seed}|${JSON.stringify(dials)}`
   if (drawnMap?.key !== key) {
@@ -515,6 +547,7 @@ const systemPanel = attachSystem((world) => {
   void travel(world)
 })
 const openSystem = (): void => {
+  creator.hide()
   if (journeying || postcard.isOpen()) return
   systemPanel.show(systemOf(home), seed)
 }
@@ -542,21 +575,30 @@ function takePicture(): void {
 // What each key does is decided in ui/keys.ts, purely; this only carries it out.
 window.addEventListener('keydown', (event) => {
   const action = keyAction(event.key, {
-    open: mapPanel.isOpen()
-      ? 'map'
-      : atlasPanel.isOpen()
-        ? 'atlas'
-        : systemPanel.isOpen()
-          ? 'system'
-          : postcard.isOpen()
-            ? 'postcard'
-            : 'none',
-    typing: event.target instanceof HTMLInputElement,
+    open: creator.isOpen()
+      ? 'creator'
+      : mapPanel.isOpen()
+        ? 'map'
+        : atlasPanel.isOpen()
+          ? 'atlas'
+          : systemPanel.isOpen()
+            ? 'system'
+            : postcard.isOpen()
+              ? 'postcard'
+              : 'none',
+    typing:
+      event.target instanceof HTMLInputElement ||
+      event.target instanceof HTMLTextAreaElement ||
+      event.target instanceof HTMLSelectElement,
     flying: rig.flying(),
     journeying,
   })
   switch (action.kind) {
     case 'none':
+      return
+    case 'close-creator':
+      event.preventDefault()
+      creator.hide()
       return
     case 'close-map':
       mapPanel.hide()
