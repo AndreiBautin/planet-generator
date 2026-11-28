@@ -92,6 +92,11 @@ failure leaves the draft open. No kind override is added to generation or links.
 The accepted seed and dials go through `linkFor`, history, and the existing
 worker/renderer pipeline. Cancel changes neither the world nor its address.
 
+The level dial raises the world's sea surface, which is lava on molten worlds.
+`ui/sea-label.ts` reads the kind's molten trait to name it Sea level or Lava
+level in Tune and the creator. A random type says Sea / lava level until a
+type is chosen. The existing `water` dial and link parameter stay unchanged.
+
 Desktop flight uses the cursor's position about the canvas centre, without a
 button press. `ui/controls.ts` measures both axes in half-canvas-height units,
 so a wide monitor does not stretch the steering range toward its edges.

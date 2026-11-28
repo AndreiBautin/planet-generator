@@ -1653,7 +1653,7 @@
     <div class="dock">
       <section class="dials" id="dials" hidden aria-label="Dials">
         <label class="dial">
-          Water
+          <span id="dial-water-label">Sea level</span>
           <input id="dial-water" type="range" min="0" max="100" step="1" />
         </label>
         <label class="dial">
@@ -1713,7 +1713,7 @@
           </fieldset>
           <div class="creator-dials">
             <div class="creator-dial">
-              <label for="creator-water">Water</label>
+              <label for="creator-water" id="creator-water-label">Sea / lava level</label>
               <output id="creator-water-out" for="creator-water">55</output>
               <input id="creator-water" type="range" min="0" max="100" step="1" value="55" />
             </div>

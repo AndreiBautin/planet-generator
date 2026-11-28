@@ -2,6 +2,7 @@ import { PLANET_KINDS, type PlanetKind } from '@/generation/kinds'
 import type { Dials } from '@/generation/planet'
 
 import { refreshSliders } from './sliders'
+import { seaLevelLabel } from './sea-label'
 
 /**
  * The create-a-world panel (index.html, `#creator`): a type of planet and
@@ -122,6 +123,10 @@ export function attachWorldCreator(
     season: Number(input('season')?.value),
   })
   const chosen = (): CreatorKind => kindOf(radios().find((r) => r.checked)?.value)
+  const labelSea = (): void => {
+    const label = document.getElementById('creator-water-label')
+    if (label !== null) label.textContent = seaLevelLabel(chosen())
+  }
 
   const isOpen = (): boolean => panel !== null && !panel.hidden
 
@@ -144,6 +149,7 @@ export function attachWorldCreator(
       say(name)
     }
     refreshSliders()
+    labelSea()
     panel.hidden = false
     opener?.setAttribute('aria-expanded', 'true')
     const checked = radios().find((r) => r.checked) ?? radios()[0]
@@ -152,6 +158,7 @@ export function attachWorldCreator(
 
   form?.addEventListener('input', (event) => {
     const target = event.target
+    if (target instanceof HTMLInputElement && target.name === 'creator-kind') labelSea()
     if (!(target instanceof HTMLInputElement) || target.type !== 'range') return
     const name = NAMES.find((n) => target.id === `creator-${n}`)
     if (name !== undefined) say(name)

@@ -1,4 +1,5 @@
 import { refreshSliders } from './sliders'
+import { seaLevelLabel } from './sea-label'
 import { KINDS } from '@/generation/kinds'
 import type { Dials, Planet } from '@/generation/planet'
 
@@ -119,6 +120,7 @@ export function attachHud(handlers: HudHandlers): Hud {
         name.classList.add('arrived')
       }
       kind.textContent = KINDS[planet.kind].label
+      element('dial-water-label', HTMLElement).textContent = seaLevelLabel(planet.kind)
       seed.textContent = planet.seed
       document.title = 'TERRA | Procedural Planet Explorer'
       dials.water.value = String(Math.round(planet.dials.water * 100))

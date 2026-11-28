@@ -44,7 +44,7 @@ device, so there is nothing to download per world.
 - **Tour** flies itself: to the world's highest peak, largest lake and
   longest river, named as they come into view, then wanders.
 - **New planet** opens a draft: Random, Temperate, Ocean, Desert, Frozen or Volcanic, with water, temperature, roughness and season. **Generate** creates it; Cancel or Escape leaves the current world and link untouched. **Back** returns to the one before.
-- **Tune** opens the dials — water, temperature, roughness and season. They
+- **Tune** opens the dials — sea level (lava level on volcanic worlds), temperature, roughness and season. They
   are in the link too, so a shared planet arrives as you tuned it.
 - **Share** opens the share sheet, or copies the link where there is none.
 - **The rail** on the right: sound; **the camera**, which makes a postcard
