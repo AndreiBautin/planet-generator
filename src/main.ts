@@ -42,8 +42,6 @@ import { attachAtlas, pictureOf } from '@/ui/atlas-panel'
 import { attachMap, bearingOf } from '@/ui/map-panel'
 import type { WorldMap } from '@/generation/world-map'
 import { loadAtlas, saveAtlas } from '@/ui/atlas-store'
-import { attachSurvival } from '@/ui/survival'
-import { attachCampNavigation } from '@/ui/camp-navigation'
 
 /**
  * The composition root: read config, settle the seed, start the scene and
@@ -134,17 +132,7 @@ window.addEventListener('pointerdown', () => {
 // Recording is for looking at the planet; the splash would only sit in front of it.
 if (recording) document.body.classList.remove('booting')
 // Over the trees as well as the ground: at its lowest the glide flew through the pines.
-const rig = createRig(
-  clock,
-  () => (direction) => canopyRadiusAt(planet, direction),
-  // Read at frame time too: opening a sheet by keyboard cancels a stale stick.
-  () =>
-    !document.body.matches('.postcarding, .systeming, .forming') &&
-    document.querySelector(
-      '#map:not([hidden]), #atlas:not([hidden]), #system:not([hidden]), #keys:not([hidden]), .camp-navigation:not([hidden])',
-    ) === null &&
-    document.getElementById('dials')?.hidden === true,
-)
+const rig = createRig(clock, () => (direction) => canopyRadiusAt(planet, direction))
 attachGestures(canvas, clock, rig.gestures)
 const builder = createBuilder(navigator.hardwareConcurrency)
 const scene = startScene(canvas, clock, rig.view, {
@@ -162,13 +150,6 @@ const scene = startScene(canvas, clock, rig.view, {
  * the sea rises a notch would be a show nobody asked for.
  */
 const show = async (born: boolean): Promise<void> => {
-  survival.standDown()
-  campNavigation.update([])
-  const walkHere = document.querySelector<HTMLButtonElement>('#walk-here')
-  if (walkHere !== null) {
-    walkHere.disabled = true
-    walkHere.title = 'Preparing terrain before you can walk here'
-  }
   const next = createPlanet(seed, dials)
   planet = next
   // The drainage map from a worker, so the first question of where the
@@ -186,53 +167,7 @@ const show = async (born: boolean): Promise<void> => {
   document.body.classList.remove('forming', 'booting')
   logger.info('planet.shown', { seed, kind: next.kind })
   remember(next)
-  survival.planetShown()
-  campNavigation.update(survival.camps())
-  if (walkHere !== null) {
-    walkHere.disabled = false
-    walkHere.title = 'Land gently and walk here'
-  }
 }
-
-/**
- * On foot (ui/survival.ts): from a glide, drop to the drawn ground and live
- * there, the camp's server deciding what changes and this browser keeping it.
- */
-const survival = attachSurvival({
-  canvas,
-  clock,
-  rig,
-  surface: scene.surface,
-  sunInPlanet: () => scene.sunInPlanet(),
-  turn: () => scene.turn(),
-  setTurn: (turn) => {
-    scene.setTurn(turn)
-  },
-  planet: () => planet,
-  dials: () =>
-    JSON.stringify(dials) === JSON.stringify(DEFAULT_DIALS) ? '' : Object.values(dials).join('_'),
-  apiBase: config.survivalApi || document.baseURI,
-  tell: (message) => {
-    hud.toast(message)
-  },
-  onWalking: (walking) => {
-    hud.flying(!walking)
-    campNavigation.update(survival.camps())
-  },
-})
-document.getElementById('walk-here')?.addEventListener('click', () => {
-  letGo()
-  survival.drop()
-})
-
-const campNavigation = attachCampNavigation(
-  (id) => {
-    letGo()
-    survival.returnToCamp(id)
-    hud.flying(rig.flying())
-  },
-  () => survival.camps(),
-)
 
 const hud = attachHud({
   onNew: () => {
@@ -254,7 +189,7 @@ const hud = attachHud({
   },
   onFly: () => {
     letGo()
-    if (rig.flying()) survival.drop()
+    if (rig.flying()) rig.land(scene.orbitOver)
     else rig.fly(scene.diveFrom())
     hud.flying(rig.flying())
   },
@@ -339,7 +274,6 @@ const postcard = attachPostcard({
 
 function openPostcard(): void {
   if (postcard.isOpen()) return
-  survival.cancelDrop()
   rig.hold('frame')
   scene.hold(true)
   const height = rig.height()
@@ -365,7 +299,6 @@ function closePostcard(): void {
 
 /** Let go of anything holding the view: a postcard being made, or one opened from a link. */
 function letGo(): void {
-  survival.cancelDrop()
   closePostcard()
   rig.hold(undefined)
   scene.hold(false)
@@ -515,7 +448,6 @@ const atlasPanel = attachAtlas({
   },
 })
 document.getElementById('atlas-button')?.addEventListener('click', () => {
-  survival.cancelDrop()
   atlasPanel.show(atlas, seed)
 })
 
@@ -537,7 +469,6 @@ const mapPanel = attachMap({
 })
 const openMap = (): void => {
   if (journeying || postcard.isOpen() || rig.touring()) return
-  survival.cancelDrop()
   const key = `${seed}|${JSON.stringify(dials)}`
   if (drawnMap?.key !== key) {
     drawnMap = { key, map: builder.map(seed, dials, MAP_WIDTH) }
@@ -610,28 +541,21 @@ function takePicture(): void {
 
 // What each key does is decided in ui/keys.ts, purely; this only carries it out.
 window.addEventListener('keydown', (event) => {
-  // On foot the keys are the survivor's (ui/survival.ts).
-  if (survival.active()) return
   const action = keyAction(event.key, {
-    open: campNavigation.isOpen()
-      ? 'camp'
-      : mapPanel.isOpen()
-        ? 'map'
-        : atlasPanel.isOpen()
-          ? 'atlas'
-          : systemPanel.isOpen()
-            ? 'system'
-            : postcard.isOpen()
-              ? 'postcard'
-              : 'none',
+    open: mapPanel.isOpen()
+      ? 'map'
+      : atlasPanel.isOpen()
+        ? 'atlas'
+        : systemPanel.isOpen()
+          ? 'system'
+          : postcard.isOpen()
+            ? 'postcard'
+            : 'none',
     typing: event.target instanceof HTMLInputElement,
     flying: rig.flying(),
     journeying,
   })
   switch (action.kind) {
-    case 'close-camp':
-      campNavigation.hide()
-      return
     case 'none':
       return
     case 'close-map':
@@ -660,7 +584,6 @@ window.addEventListener('keydown', (event) => {
       rig.nudge(action.turn, action.climb)
       return
     case 'land':
-      survival.cancelDrop()
       rig.land(scene.orbitOver)
       hud.flying(false)
       return

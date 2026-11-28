@@ -1,5 +1,4 @@
 import { LOG_LEVELS, type LogLevel } from '@/shared/logger'
-import { TERRA_PUBLIC_ORIGIN } from '@/shared/deployment'
 
 /**
  * Configuration, parsed totally. A bad value degrades to a documented
@@ -22,8 +21,6 @@ interface Config {
   readonly developer: boolean
   /** The commit this build was made from, shortened; `dev` when there is none. */
   readonly build: string
-  /** Empty means same-origin; Pages explicitly uses the public survival Worker. */
-  readonly survivalApi: string
 }
 
 export interface ConfigResult {
@@ -37,7 +34,6 @@ const DEFAULT_CONFIG: Config = {
   assetBase: '/',
   developer: false,
   build: 'dev',
-  survivalApi: '',
 }
 
 export function parseConfig(env: Readonly<Record<string, unknown>>, dev: boolean): ConfigResult {
@@ -52,13 +48,6 @@ export function parseConfig(env: Readonly<Record<string, unknown>>, dev: boolean
     }
   }
   const base = env.BASE_URL
-  const api = env.VITE_TERRA_API_BASE
-  const survivalApi =
-    api === TERRA_PUBLIC_ORIGIN || api === `${TERRA_PUBLIC_ORIGIN}/`
-      ? `${TERRA_PUBLIC_ORIGIN}/`
-      : ''
-  if (api !== undefined && api !== '' && survivalApi === '')
-    warnings.push('VITE_TERRA_API_BASE must be the public Terra Worker; using same-origin.')
   const assetBase =
     typeof base === 'string' && base.startsWith('/')
       ? base.endsWith('/')
@@ -71,7 +60,6 @@ export function parseConfig(env: Readonly<Record<string, unknown>>, dev: boolean
       serviceWorker: !dev && DEFAULT_CONFIG.serviceWorker,
       assetBase,
       developer: dev,
-      survivalApi,
       build:
         typeof env.VITE_BUILD === 'string' && /^[0-9a-f]{7,40}$/.test(env.VITE_BUILD)
           ? env.VITE_BUILD.slice(0, 7)

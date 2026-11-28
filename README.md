@@ -63,13 +63,13 @@ the rarer ones less often, and each has its own name.
 Double-click **`start-app.bat`** (Windows). It checks for Node and pnpm,
 installs dependencies on first run, refuses to start if port 5185 is taken,
 starts the dev server in its own window and opens
-[http://localhost:5185](http://localhost:5185).
+[http://127.0.0.1:5185](http://127.0.0.1:5185).
 
 Or by hand:
 
 ```sh
 pnpm install
-pnpm dev        # http://localhost:5185
+pnpm dev        # http://127.0.0.1:5185
 pnpm verify     # typecheck + lint + dead code + format + tests with coverage + build
 ```
 

@@ -88,9 +88,6 @@ import {
 import type { Vec3 } from './patches/cube'
 import type { ViewCone } from './patches/lod'
 import { floorRadiusAt, groundRadiusAt } from './patches/patch-data'
-import type { DrawnTree } from './patches/forest'
-import type { DrawnWater } from './patches/drawn-surface'
-import { withSurvivalCut } from './survival/cut'
 import { Terrain } from './patches/terrain'
 import { droppedShare, nextPixelRatio, typicalFrame, type Quality } from './quality'
 import { groundTextures } from './textures'
@@ -179,34 +176,7 @@ export interface Scene {
   readonly sunInPlanet: () => Vec3
   /** The post pipeline's passes, to switch off one at a time when measuring: for the development recorder. */
   readonly postPasses: () => readonly { enabled: boolean }[]
-  /** The drawn ground, the drawn trees and a place to stand things, for a survivor on foot. */
-  readonly surface: Surface
   readonly dispose: () => void
-}
-
-/**
- * What a survivor on foot reads from the world on screen and adds to it.
- * Everything is in the planet's own frame; `camp` is a group carried round
- * with the planet (its turn and birth scale), for whatever a camp draws.
- */
-export interface Surface {
-  /** Compile a camp addition for the actual frame target and existing lights. */
-  readonly prepare: (object: THREE.Object3D) => Promise<void>
-  /** The ground as drawn under a direction (Terrain.drawnGround). */
-  readonly groundAt: (
-    direction: Vec3,
-  ) => { readonly radius: number; readonly level: number; readonly colour: Vec3 } | undefined
-  /** The water drawn over a direction (Terrain.drawnWater): sea, lake or river; `dry`; or nothing drawn yet. */
-  readonly waterAt: (direction: Vec3) => DrawnWater | undefined
-  /** The trees drawn within `reach` radians of a direction. */
-  readonly treesNear: (direction: Vec3, reach: number) => DrawnTree[]
-  /** Take trees out of the drawing for good, on the world on screen. */
-  readonly fell: (ids: Iterable<string>) => void
-  readonly camp: THREE.Group
-  /** How hard it is raining over the eye now, 0 to 1. */
-  readonly rain: () => number
-  /** Which planet is on screen, by seed: a camp belongs to one. */
-  readonly seed: () => string | undefined
 }
 
 /**
@@ -229,8 +199,6 @@ export interface CameraView {
     | undefined
   /** 0 is all orbit, 1 all glide. */
   readonly blend: number
-  /** The eye is a person's, standing on the ground: the near plane comes in to arm's length. */
-  readonly onFoot?: boolean
 }
 
 export interface SceneOptions {
@@ -440,12 +408,6 @@ export function startScene(
   const eyeLook = new THREE.Vector3()
   const rainEye = new THREE.Vector3()
 
-  // What a survivor's camp draws, carried round with the planet (survival).
-  const camp = new THREE.Group()
-  camp.name = 'camp'
-  scene.add(camp)
-  let lastShower = 0
-
   const { quality, builder } = options
   let shown: Shown | undefined
   let coming: Coming | undefined
@@ -467,14 +429,11 @@ export function startScene(
         trees: world.molten ? undefined : treeColours(world),
       },
       {
-        groundDepth: withSurvivalCut(terrainDepthMaterial(), 'depth'),
-        ground: withSurvivalCut(
-          withGroundDetail(
-            new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }),
-            ground,
-            world.molten,
-          ),
-          'ground',
+        groundDepth: terrainDepthMaterial(),
+        ground: withGroundDetail(
+          new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }),
+          ground,
+          world.molten,
         ),
         water: world.molten ? withLavaDetail(waterMaterial(world)) : seaFor(world),
       },
@@ -935,13 +894,7 @@ export function startScene(
     // moon. Capped at a tenth, it left the depth buffer too coarse from orbit
     // to tell the sea sheet from the shore it meets at a grazing angle, and
     // every coastline flickered as the planet turned (seen on a desktop).
-    // On foot the eye is a metre and a half up and a wall is at arm's
-    // length: twenty centimetres, which still leaves the horizon's depth
-    // to within a few centimetres at a few hundred metres.
-    const near =
-      view.onFoot === true
-        ? 2e-5
-        : Math.max(Math.min(0.1, Math.max(0.0004, above * 0.2)), clearAhead() * 0.5)
+    const near = Math.max(Math.min(0.1, Math.max(0.0004, above * 0.2)), clearAhead() * 0.5)
     // And out to the rings' edge and the farthest moon, which both lie past
     // the air's shell: the far plane at the shell cut a wide ring's far
     // side off along a straight line across the sky (reported).
@@ -1370,8 +1323,6 @@ export function startScene(
       shown.terrain.group.rotation.y = turn
       shown.clouds.rotation.y = turn * 1.15
       pose(shown, stage)
-      camp.rotation.y = turn
-      camp.scale.setScalar(stage.scale)
       mark('coming')
       shown.heavens.update(now / 1000, sunDirection, stage.scale)
       mark('heavens')
@@ -1383,7 +1334,6 @@ export function startScene(
       shown.terrain.update(eye, viewCone(turn))
       mark('terrain')
       const shower = skyAndRain(shown, stage, turn)
-      lastShower = shower
       mark('sky and rain')
       townsNear(stage, eye, turn)
       mark('towns and ships')
@@ -1556,18 +1506,6 @@ export function startScene(
     },
     profile: () => profiler?.take() ?? {},
     sunInPlanet: () => inPlanetFrame(sunDirection, lastTurn, 1),
-    surface: {
-      prepare: compileHeld,
-      groundAt: (direction) => shown?.terrain.drawnGround(direction),
-      waterAt: (direction) => shown?.terrain.drawnWater(direction),
-      treesNear: (direction, reach) => shown?.terrain.treesNear(direction, reach) ?? [],
-      fell: (ids) => {
-        shown?.terrain.fell(ids)
-      },
-      camp,
-      rain: () => lastShower,
-      seed: () => shown?.seed,
-    },
     postPasses: () => composer?.passes ?? [],
     hold: (on) => {
       holding = on

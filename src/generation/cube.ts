@@ -146,24 +146,3 @@ export function neighboursOf(key: PatchKey): readonly PatchKey[] {
   const step = past / size
   return [at(0.5, -step), at(0.5, 1 + step), at(-step, 0.5), at(1 + step, 0.5)]
 }
-
-/**
- * Where a direction lies on the cube: its face and the face coordinates
- * (−1 to 1), the inverse of `directionOn` without cutting to a grid.
- */
-export function faceCoordinates(direction: Vec3): {
-  readonly face: Face
-  readonly u: number
-  readonly v: number
-} {
-  const at = patchAt(direction, 0)
-  const frame = FACES[at.face] ?? FACES[0]
-  if (frame === undefined) throw new Error('no faces')
-  const dot = (a: Vec3): number => direction[0] * a[0] + direction[1] * a[1] + direction[2] * a[2]
-  const best = dot(frame.normal)
-  return {
-    face: at.face,
-    u: (Math.atan(dot(frame.u) / best) * 4) / Math.PI,
-    v: (Math.atan(dot(frame.v) / best) * 4) / Math.PI,
-  }
-}
