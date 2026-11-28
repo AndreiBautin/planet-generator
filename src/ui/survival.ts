@@ -45,6 +45,7 @@ import { waterColumn } from './survival-water'
 import { harvestProgress, hitPercent } from './harvest-progress'
 import { createHeldHarvest } from './survival-hold'
 import { campChoices, type CampChoice } from './camp-navigation'
+import { clearDrop, startDescent, stepDescent, type Descent } from './landing'
 import { attachKeys, CLICK_SLOP, createCaptureGate, slotOf } from './survival-input'
 import {
   eyeOf,
@@ -107,6 +108,16 @@ const SIM_EVERY_MS = 1000
 const TREE_REACH = 40
 /** Metres over the ground a take-off climbs to: the glide's own clearance and a little more. */
 const TAKE_OFF_HEIGHT = 42
+/** Feet to eye, and the lowest sphere's radius: walk.ts's body. */
+const EYE_HEIGHT = 1.62
+const FOOT_RADIUS = 0.32
+/**
+ * The glide looks this far under where its nose points (glide.ts, LOOK_DOWN):
+ * the eye on foot starts looking where the glide's eye was.
+ */
+const GLIDE_LOOK_DOWN = 0.22
+/** Landing in water: the feet this far under its surface, the eye above it. */
+const FLOAT_DEPTH = 1.3
 
 export function attachSurvival(parts: SurvivalParts): Survival {
   const { rig, surface, clock } = parts
@@ -120,6 +131,10 @@ export function attachSurvival(parts: SurvivalParts): Survival {
   let flyWanted = false
   /** Taking off: rising on one's own to the glide's height before it takes over. */
   let rising = false
+  /** Coming down from the glide to the ground under it (landing.ts), until it stands. */
+  let landing: Descent | undefined
+  /** A drop asked for and not yet answered: for which world, so a late answer is ignored. */
+  let dropping: { readonly seed: string; readonly place: string } | undefined
   let lastFrame = clock.now()
   let lastSim = clock.now()
   let flownUnsent = 0
@@ -262,6 +277,36 @@ export function attachSurvival(parts: SurvivalParts): Survival {
     }
     return f
   }
+  /**
+   * What a descent comes down onto, under the feet at (x, z): the drawn
+   * ground, or water to float in, or a molten world's crust, or the top of
+   * something built that the feet are over and above. Undefined until the
+   * ground there is drawn.
+   */
+  const floorUnder = (x: number, z: number, feet: number): number | undefined => {
+    if (frame === undefined) return undefined
+    const drawn = groundY(x, z)
+    if (drawn === undefined) return undefined
+    let floor = drawn
+    const molten = parts.planet().molten
+    const water = waterColumn(frame, x, z, surface.waterAt, molten)
+    if (water !== undefined) floor = Math.max(floor, water.level - FLOAT_DEPTH)
+    if (molten) {
+      const sea = seaY(x, z)
+      if (sea !== undefined) floor = Math.max(floor, sea)
+    }
+    for (const piece of site()?.pieces ?? []) {
+      const spec = PIECE_SPECS[piece.kind]
+      if (!spec.solid || Math.hypot(piece.at[0] - x, piece.at[2] - z) > 4) continue
+      const top = piece.at[1] + spec.size[1]
+      if (top > feet + 0.05) continue
+      // Over its footprint: inside its box at half its height.
+      if (boxDistance(piece, [x, piece.at[1] + spec.size[1] / 2, z]) <= 0)
+        floor = Math.max(floor, top)
+    }
+    return floor
+  }
+
   let nearPieces: Site['pieces'] = []
   let nearTrees: typeof trees = []
   let nearBoulders: typeof props = []
@@ -712,7 +757,34 @@ export function attachSurvival(parts: SurvivalParts): Survival {
         ? { forward: 0, strafe: 0, jump: false, sprint: false, rise: 0, fly: false }
         : intent()
     const underfoot = groundY(body.at[0], body.at[2])
-    if (underfoot !== undefined || want.fly) {
+    if (landing !== undefined && !rising) {
+      // Straight down, braking onto the floor: no walking or flying until it stands.
+      const floor = floorUnder(body.at[0], body.at[2], body.at[1])
+      const step = stepDescent(
+        landing,
+        floor === undefined ? undefined : body.at[1] - floor,
+        seconds,
+      )
+      if (step.lost) {
+        // Nothing drawn below to stand on: back into the glide from here.
+        landing = undefined
+        parts.tell('No ground drawn below yet · flying on')
+        handOver()
+      } else {
+        // Never into anything the floor did not count: a tree, a ledge, a cut.
+        const down = clearDrop(field, body.at, step.drop, FOOT_RADIUS)
+        body = {
+          ...body,
+          at: [body.at[0], body.at[1] - down, body.at[2]],
+          velocity: [0, -step.descent.speed, 0],
+        }
+        landing = step.descent
+        if (step.landed || down < step.drop - 1e-6) {
+          landing = undefined
+          body = { ...body, velocity: [0, 0, 0] }
+        }
+      }
+    } else if (underfoot !== undefined || want.fly) {
       // The water drawn over this column: a river or lake as well as the sea.
       const water = waterColumn(
         frame,
@@ -1177,7 +1249,7 @@ export function attachSurvival(parts: SurvivalParts): Survival {
   // --- Coming and going -------------------------------------------------------------
 
   const drop = (): void => {
-    if (active) return
+    if (active || dropping !== undefined) return
     // A restored postcard can expose Walk before asynchronous scene warming
     // finishes. Entering then let planetShown clear the body underneath the
     // walking rig, leaving a survival HUD over its fallback orbit camera.
@@ -1200,10 +1272,22 @@ export function attachSurvival(parts: SurvivalParts): Survival {
       }
       world = kept.kind === 'world' ? kept.world : undefined
     }
+    const asked = { seed: planet.seed, place: place() }
+    dropping = asked
+    // Still this drop, for this world on screen: a reset, a new world or a
+    // second answer all make it stale.
+    const current = (): boolean =>
+      dropping === asked &&
+      !active &&
+      shownPlace === asked.place &&
+      place() === asked.place &&
+      parts.planet().seed === asked.seed
     const begin = (): void => {
       void api
         .act(() => [0, 0, 0], { kind: 'arrive', anchor: at.position })
         .then((answer) => {
+          if (!current()) return
+          dropping = undefined
           if (answer === undefined) {
             parts.tell('Server unreachable · cannot make camp yet')
             return
@@ -1214,28 +1298,41 @@ export function attachSurvival(parts: SurvivalParts): Survival {
           }
           const s = site()
           if (s === undefined) return
+          // The glide's eye as it is now, not when Walk was pressed: the
+          // view does not jump back along the flight while the camp answered.
+          const spot = rig.viewpoint()
+          const glideEye = rig.glideEye()
+          if (spot === undefined || glideEye === undefined) {
+            parts.tell('The glide ended · walk again from low flight')
+            return
+          }
           frame = frameAt(s.anchor)
           ground.clear()
           chunks.clear()
-          // Down from the glide's own eye: a fall to the ground below.
           const from = toLocal(frame, [
-            at.position[0] * eye,
-            at.position[1] * eye,
-            at.position[2] * eye,
+            spot.position[0] * glideEye,
+            spot.position[1] * glideEye,
+            spot.position[2] * glideEye,
           ])
           const heading: V3 = [
-            at.heading[0] * frame.east[0] +
-              at.heading[1] * frame.east[1] +
-              at.heading[2] * frame.east[2],
+            spot.heading[0] * frame.east[0] +
+              spot.heading[1] * frame.east[1] +
+              spot.heading[2] * frame.east[2],
             0,
-            at.heading[0] * frame.across[0] +
-              at.heading[1] * frame.across[1] +
-              at.heading[2] * frame.across[2],
+            spot.heading[0] * frame.across[0] +
+              spot.heading[1] * frame.across[1] +
+              spot.heading[2] * frame.across[2],
           ]
-          body = {
-            ...restingBody([from[0], from[1] - 1.62, from[2]]),
-            yaw: Math.atan2(heading[0], heading[2]),
-          }
+          // The eye exactly where the glide's was, looking the same way; it
+          // then comes down under control (landing.ts), not in a fall.
+          const feet: V3 = [from[0], from[1] - EYE_HEIGHT, from[2]]
+          body = look(
+            { ...restingBody(feet), yaw: Math.atan2(heading[0], heading[2]) },
+            0,
+            spot.tilt - GLIDE_LOOK_DOWN,
+          )
+          const floor = floorUnder(feet[0], feet[2], feet[1])
+          landing = startDescent(floor === undefined ? TAKE_OFF_HEIGHT : feet[1] - floor)
           flyWanted = false
           active = true
           lastFrame = clock.now()
@@ -1252,14 +1349,19 @@ export function attachSurvival(parts: SurvivalParts): Survival {
     }
     if (world === undefined) {
       void api.fresh(planet.seed).then((answer) => {
-        if (answer === undefined) parts.tell('Server unreachable · cannot make camp yet')
-        else begin()
+        if (!current()) return
+        if (answer === undefined) {
+          dropping = undefined
+          parts.tell('Server unreachable · cannot make camp yet')
+        } else begin()
       })
     } else begin()
   }
 
   const takeOff = (): void => {
     if (!active || frame === undefined || body === undefined) return
+    // Up again from wherever the descent had reached.
+    landing = undefined
     rising = true
     held = undefined
     view.showGhost(undefined)
@@ -1281,6 +1383,7 @@ export function attachSurvival(parts: SurvivalParts): Survival {
 
   /** Off the survivor's screen, whatever the camera does next. */
   const stand = (): void => {
+    landing = undefined
     heldHarvest.stop()
     feedback.root.visible = false
     feedback.build()
@@ -1307,6 +1410,8 @@ export function attachSurvival(parts: SurvivalParts): Survival {
     shownPlace = place()
     // Anything still on its way was about the ground before.
     api.reset()
+    dropping = undefined
+    landing = undefined
     active = false
     body = undefined
     frame = undefined
@@ -1517,6 +1622,7 @@ export function attachSurvival(parts: SurvivalParts): Survival {
       // Stop old-world work immediately, including a dial-only change on
       // the same seed. Its reply must never be saved under the new dial key.
       api.reset()
+      dropping = undefined
       heldHarvest.stop()
       if (!active) return
       // The ground is going: straight into the glide, no climb.

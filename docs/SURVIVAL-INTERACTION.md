@@ -22,6 +22,45 @@ World changes also abort pending work immediately. Adoption checks both seed
 and dial-set identity, so a late reply cannot be stored under another world's
 save key while its terrain is still preparing.
 
+## Landing from the glide
+
+Walk is a controlled descent, not a fall (`ui/landing.ts`, pure, stepped by
+the frame's seconds).
+
+- **The handoff.** When the camp answers `arrive`, the eye on foot starts
+  where the glide's eye is at that moment: the glide's current position,
+  heading and pitch. The pitch includes the glide's look-down. It is not the
+  position from when Walk was pressed, so the view does not jump back along
+  the flight.
+- **The descent.**
+  - It goes straight down, with no walking, flying or drag, while the mouse
+    can still look around.
+  - It speeds up gently, then never goes faster than it could still stop
+    from. Braking is set from the starting height, between 8 and 60 m/s².
+    The last 6 m always brake at 5 m/s², and the feet meet the floor at
+    about 1 m/s.
+  - From 40 m it takes about 4 s, and from the glide's highest point
+    (1200 m) about 9 s.
+  - The game has no fall damage, and a landing never arrives fast.
+- **The floor.** Each frame it is re-read under the feet: the drawn ground,
+  water to float in (the eye just above it), a molten world's crust, or the
+  top of a solid piece the feet are over. A roof or finer patch appearing
+  below simply brakes sooner. Each step is also checked against the
+  collision field, the same one walking uses, so a tree, ledge or cut that
+  the floor did not count stops the body instead of letting it pass through.
+- **Undrawn ground.** If nothing is drawn below, the descent slows to a
+  hover. After 3 s it hands back to the glide from there, instead of hanging
+  in the sky.
+- **Cancelling.**
+  - Take off (T) stops the descent and climbs from where it is.
+  - A new world, a dial change or stand-down discards both the pending drop
+    and the descent.
+  - Only one drop at a time is asked for. Its answer is ignored unless the
+    same seed and dial set are still on screen and nothing else has started.
+  - A refused or unreachable `arrive` leaves the glide flying, as before.
+  - If the glide has ended before the answer comes, nothing lands and the
+    player is told.
+
 `ui/survival.ts` asks `ui/aim.ts` for the object under the crosshair. The saved
 work in the site's damage list feeds `ui/harvest-progress.ts`, so changing a tool
 or reloading cannot invent progress. Holding the primary mouse button while the
