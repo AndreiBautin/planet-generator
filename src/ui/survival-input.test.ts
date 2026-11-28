@@ -301,6 +301,30 @@ describe('who owns the mouse', () => {
     expect(p.gate.mode()).toBe('free')
   })
 
+  it('keeps a wanted earlier grant when the newer request rejects', async () => {
+    const p = page()
+    p.gate.ask()
+    const earlier = p.first()
+    p.gate.revoke()
+    p.gate.ask()
+    earlier?.grant()
+    p.gate.changed()
+    await p.settle()
+    p.refuse()
+    await p.settle()
+    expect(p.doc.pointerLockElement).toBe(p.element)
+    expect(p.gate.mode()).toBe('captured')
+    expect(p.refusals()).toBe(0)
+    p.doc.pointerLockElement = null
+    p.gate.changed()
+    expect(p.gate.mode()).toBe('free')
+    p.gate.ask()
+    p.grant()
+    p.gate.changed()
+    await p.settle()
+    expect(p.gate.mode()).toBe('captured')
+  })
+
   it('lets go of a grant that arrives after Craft opened or the survivor left', async () => {
     const p = page()
     p.gate.ask()

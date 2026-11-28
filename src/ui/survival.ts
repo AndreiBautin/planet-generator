@@ -978,6 +978,7 @@ export function attachSurvival(parts: SurvivalParts): Survival {
     // and while it is open the mouse is the panel's, even a capture that
     // was granted late (createCaptureGate).
     keyboard.clear()
+    down = undefined
     if (open) gate.revoke()
     hudNow()
   }
@@ -1202,6 +1203,7 @@ export function attachSurvival(parts: SurvivalParts): Survival {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) return
     keyboard.clear()
+    down = undefined
     gate.revoke()
   })
 
@@ -1212,6 +1214,9 @@ export function attachSurvival(parts: SurvivalParts): Survival {
    * dragging and acts by a click that does not drag.
    */
   let down: { x: number; y: number; button: number; dragged: boolean } | undefined
+  window.addEventListener('blur', () => {
+    down = undefined
+  })
   const coarse = (): boolean => window.matchMedia('(pointer: coarse)').matches
   const press = (button: number): void => {
     if (button === 0) primary()
@@ -1254,7 +1259,14 @@ export function attachSurvival(parts: SurvivalParts): Survival {
   window.addEventListener('mouseup', (event) => {
     const was = down
     down = undefined
-    if (!active || was === undefined || was.dragged || event.button !== was.button) return
+    if (
+      !active ||
+      hud.craftOpen() ||
+      was === undefined ||
+      was.dragged ||
+      event.button !== was.button
+    )
+      return
     press(was.button)
   })
   parts.canvas.addEventListener('contextmenu', (event) => {

@@ -187,7 +187,9 @@ export function attachSurvivalHud(handlers: HudHandlers): SurvivalHud {
           ? 'Server unreachable — actions wait, nothing is lost'
           : status === 'waiting'
             ? 'Server working…'
-            : 'Server ready'
+            : status === 'idle'
+              ? 'Server not checked'
+              : 'Server ready'
       const text = detail === '' ? word : `${word} · ${detail}`
       if (server.textContent !== text) server.textContent = text
       server.dataset.status = status

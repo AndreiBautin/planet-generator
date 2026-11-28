@@ -12,12 +12,13 @@ import { MAX_RESPONSE_BYTES } from '@/shared/transport-limits'
  * before the next goes out: two quick presses on one log are decided one
  * after the other, on the world the first left, so nothing is taken twice.
  *
- * The status is what actually happened last: `ready` after an answer,
+ * The status is what actually happened last: `idle` before this world's
+ * first answer, `ready` after an answer,
  * `waiting` while one is out, `offline` when the last one failed. A failed
  * request leaves the world exactly as it was — the last answer is kept and
  * saved — and the next one tries again.
  */
-export type Status = 'ready' | 'waiting' | 'offline'
+export type Status = 'idle' | 'ready' | 'waiting' | 'offline'
 
 export interface Answer {
   readonly ok: boolean
@@ -52,7 +53,7 @@ export function createApi(
   adopt: (answer: Answer) => void,
   fetcher: typeof fetch = fetch.bind(globalThis),
 ): Api {
-  let status: Status = 'ready'
+  let status: Status = 'idle'
   let listener: (status: Status) => void = () => undefined
   let queue: Promise<unknown> = Promise.resolve()
   let out = 0
@@ -147,7 +148,7 @@ export function createApi(
     reset: () => {
       epoch += 1
       inflight?.abort()
-      if (status === 'waiting') set('ready')
+      set('idle')
     },
   }
 }

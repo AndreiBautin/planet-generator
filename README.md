@@ -66,8 +66,19 @@ cold; some creatures run, some guard their ground, a few hunt. A death
 leaves what you carried where you fell, to be recovered once. **T** takes
 off again.
 
-Progress is kept in this browser, per world. A small server on the same
-origin decides every change (`src/server/worker.ts`). No account.
+Progress is kept in this browser, per seed and generation settings. A stateless
+API validates survival, building and power commands (`src/server/worker.ts`);
+the browser moves the body against the drawn terrain. Local and Site previews
+use the same origin; the existing Pages app calls the declared public Worker.
+No account or cloud save.
+
+This is a bounded survival milestone: four 160-metre camps, finite edits and
+construction, and at most four unrecovered supply bags (a fifth death discards
+the oldest). Full packs refuse harvesting or dismantling that cannot fit;
+partial bag recovery leaves the remainder. Rivers and lakes float the body
+using the drawn water sheet. Camp props, creatures and emissive fire effects
+use simple proxy graphics; this is not a finished game or an ecology simulator.
+See [testing and acceptance limits](docs/TESTING.md).
 
 ## Run it
 

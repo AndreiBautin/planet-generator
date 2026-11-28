@@ -7,6 +7,25 @@ import { MAX_RESPONSE_BYTES } from '@/shared/transport-limits'
 import { createApi, type Answer } from './survival-api'
 
 describe('the survival API client', () => {
+  it('does not claim a server answer before contact or after a world reset', async () => {
+    let calls = 0
+    const api = createApi(
+      'http://localhost/',
+      () => newWorld('83tzj46'),
+      () => undefined,
+      (input, init) => {
+        calls += 1
+        return worker.fetch(new Request(input, init))
+      },
+    )
+    expect(api.status()).toBe('idle')
+    expect(calls).toBe(0)
+    await api.fresh('83tzj46')
+    expect(api.status()).toBe('ready')
+    api.reset()
+    expect(api.status()).toBe('idle')
+    expect(calls).toBe(1)
+  })
   it('rejects oversized, null, foreign-world and stale-revision answers without adopting', async () => {
     const held: World = { ...newWorld('83tzj46'), rev: 5 }
     for (const response of [
@@ -131,7 +150,7 @@ describe('a reset', () => {
     })
     expect(await api.act(() => [0, 0, 0], { kind: 'cook' })).toBeUndefined()
     expect(adopted).toBe(false)
-    expect(api.status()).toBe('ready')
+    expect(api.status()).toBe('idle')
   })
   it('aborts old work, skips its queued actions and can start a different world', async () => {
     const adopted: string[] = []

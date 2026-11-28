@@ -242,10 +242,13 @@ export function createCaptureGate(parts: {
           release()
           return
         }
-        if (result === 'captured') {
-          if (held()) setMode('captured')
+        // A newer request may reject after an earlier grant was kept for
+        // this epoch. The held, currently wanted lock still owns the mouse.
+        if (held()) {
+          setMode('captured')
           return
         }
+        if (result === 'captured') return
         setMode('refused')
         parts.onRefused()
       })

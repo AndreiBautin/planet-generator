@@ -1,5 +1,32 @@
 # Testing
 
+The November 28 native-input cross-review also found a refused-mode canvas press
+could survive opening Craft and act on mouse release. Craft toggles now discard
+that pending press, and the mouseup path independently refuses actions while
+Craft is open. This DOM sequence was source-reviewed; the native automation
+cannot hold a Windows mouse button while pressing Tab, so it is not claimed as
+a reproduced native regression test. Capture-gate tests separately cover an
+older promise settling after a newer wanted lock and errors with no current
+request.
+The final review also covers a newer capture request rejecting after an older
+grant was kept: the wanted held lock remains captured and can be reacquired
+after release. Pending refused-mode clicks are cleared on blur and hide too.
+The API starts and resets to an explicit unchecked status; only a validated
+response can show Server ready. A real Worker-backed client regression checks
+initial contact and reset without inventing an extra request.
+
+Native local Chrome subsequently revisited the held forest shot: the creek
+water was visible in the foreground with banks and trees above it; a Fire
+cast reduced energy, returned Fire set, drew the simple flame proxies and
+removed a nearby burned tree. Takeoff rose above the canopy. This is appearance
+and input evidence, not a measured native swimming trajectory. Held movement,
+a complete native harvested/built outpost, touch, and prolonged play remain
+unchecked. A separate 79-request HTTP fixture sequence exercised the real API
+through harvesting, crafting, building, dismantling once, excavation, power
+cost/progress, camp travel, JSON reload, death and recovery once. Its renderer
+tree proxies and near-death conditions are explicit test fixtures; it did not
+edit browser saves or stand in for native play.
+
 `pnpm verify` runs typecheck, lint, the dead-code check (`knip`), the format
 check, the tests with coverage, and the build. The build also packages
 `dist/server/index.js` and checks that artifact with `Request` and `Response`.
