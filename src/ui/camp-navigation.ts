@@ -1,3 +1,5 @@
+import type { World } from '@/game/world'
+
 export interface CampChoice {
   readonly id: number
   readonly label: string
@@ -22,6 +24,8 @@ export function attachCampNavigation(
   read?: () => readonly CampChoice[],
 ): {
   update: (choices: readonly CampChoice[]) => void
+  isOpen: () => boolean
+  hide: () => void
 } {
   const rail = document.querySelector('.rail')
   const button = document.createElement('button')
@@ -88,6 +92,11 @@ export function attachCampNavigation(
     }
   })
   return {
+    isOpen: () => !panel.hidden,
+    hide: () => {
+      close()
+      button.focus()
+    },
     update: (next) => {
       choices = next
       button.hidden = choices.length === 0
@@ -95,4 +104,3 @@ export function attachCampNavigation(
     },
   }
 }
-import type { World } from '@/game/world'

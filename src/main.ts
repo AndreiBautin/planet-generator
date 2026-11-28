@@ -218,8 +218,8 @@ document.getElementById('walk-here')?.addEventListener('click', () => {
 const campNavigation = attachCampNavigation(
   (id) => {
     letGo()
-    hud.flying(true)
     survival.returnToCamp(id)
+    hud.flying(rig.flying())
   },
   () => survival.camps(),
 )
@@ -599,20 +599,25 @@ window.addEventListener('keydown', (event) => {
   // On foot the keys are the survivor's (ui/survival.ts).
   if (survival.active()) return
   const action = keyAction(event.key, {
-    open: mapPanel.isOpen()
-      ? 'map'
-      : atlasPanel.isOpen()
-        ? 'atlas'
-        : systemPanel.isOpen()
-          ? 'system'
-          : postcard.isOpen()
-            ? 'postcard'
-            : 'none',
+    open: campNavigation.isOpen()
+      ? 'camp'
+      : mapPanel.isOpen()
+        ? 'map'
+        : atlasPanel.isOpen()
+          ? 'atlas'
+          : systemPanel.isOpen()
+            ? 'system'
+            : postcard.isOpen()
+              ? 'postcard'
+              : 'none',
     typing: event.target instanceof HTMLInputElement,
     flying: rig.flying(),
     journeying,
   })
   switch (action.kind) {
+    case 'close-camp':
+      campNavigation.hide()
+      return
     case 'none':
       return
     case 'close-map':

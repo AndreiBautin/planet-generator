@@ -6,6 +6,11 @@ const idle: KeyState = { open: 'none', typing: false, flying: false, journeying:
 const flying: KeyState = { ...idle, flying: true }
 
 describe('keyAction', () => {
+  it('keeps saved-camp menu keys out of the flight controls', () => {
+    for (const key of ['w', 'a', 's', 'd', 'ArrowLeft', 'ArrowUp', 'p', 'm'])
+      expect(keyAction(key, { ...flying, open: 'camp' }).kind).toBe('none')
+    expect(keyAction('Escape', { ...flying, open: 'camp' }).kind).toBe('close-camp')
+  })
   it('lets an open sheet take the keys before the flight does', () => {
     expect(keyAction('Escape', { ...flying, open: 'map' }).kind).toBe('close-map')
     expect(keyAction('m', { ...flying, open: 'map' }).kind).toBe('close-map')

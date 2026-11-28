@@ -15,6 +15,9 @@ flight at its saved anchor and uses the normal validated arrival/drop path.
 It creates no replacement world and gives no supplies. A world at four camps
 therefore remains playable; its existing camps are destinations rather than
 coordinates the visitor has to rediscover. Saves remain local to their origin.
+While the picker is open, flight shortcuts wait; Escape closes the picker
+without landing the camera. A refused return leaves the Fly label reflecting
+the rig's actual mode. Starting a world change closes and hides old camp choices.
 World changes also abort pending work immediately. Adoption checks both seed
 and dial-set identity, so a late reply cannot be stored under another world's
 save key while its terrain is still preparing.
