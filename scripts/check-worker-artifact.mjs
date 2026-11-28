@@ -93,75 +93,51 @@ const health = await fetchSite(new Request(`${origin}/api/health`))
 expect(health.status === 200, `health ${health.status}`)
 expect(health.headers.get('cache-control') === 'no-store', 'api no-store')
 const healthBody = await health.json()
-expect(healthBody.ok === true && healthBody.app === 'terra', 'health app')
-expect(healthBody.limits?.body === 1024 * 1024, 'integrated streaming API budget')
-const foreign = await fetchSite(
-  new Request(`${origin}/api/terra/new`, {
-    method: 'POST',
-    headers: { origin: 'https://unrelated.test', 'content-type': 'application/json' },
-    body: '{"seed":"83tzj46"}',
-  }),
+expect(
+  healthBody.ok === true &&
+    healthBody.app === 'terra' &&
+    healthBody.mode === 'explorer' &&
+    healthBody.generation === 'browser' &&
+    healthBody.writes === 0,
+  'health says explorer, generated in the browser',
 )
-expect(foreign.status === 403, 'integrated worker rejects foreign origin')
-
-const fresh = await fetchSite(
-  new Request(`${origin}/api/terra/new`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ seed: '83tzj46' }),
-  }),
-)
-expect(fresh.status === 200, `POST new ${fresh.status}`)
-expect(fresh.headers.get('cache-control') === 'no-store', 'new no-store')
-const created = await fresh.json()
-expect(created.ok === true && created.world?.seed === '83tzj46', 'new world')
-
-const anchor = [0.3, 0.8, 0.5]
-const length = Math.hypot(...anchor)
-const arrived = await fetchSite(
-  new Request(`${origin}/api/terra/act`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      world: created.world,
-      at: [0, 0, 0],
-      command: { kind: 'arrive', anchor: anchor.map((part) => part / length) },
-    }),
-  }),
-)
-expect(arrived.status === 200, `POST arrive ${arrived.status}`)
-const camp = await arrived.json()
-expect(camp.ok === true && camp.world?.sites?.length === 1, 'arrive made a camp')
-
-const simulated = await fetchSite(
-  new Request(`${origin}/api/terra/simulate`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      world: camp.world,
-      conditions: {
-        seconds: 1,
-        at: [0, 0, 0],
-        flying: 0,
-        sun: 0.6,
-        rain: 0,
-        trees: [],
-      },
-    }),
-  }),
-)
-expect(simulated.status === 200, `POST simulate ${simulated.status}`)
-expect(simulated.headers.get('cache-control') === 'no-store', 'simulate no-store')
-const stepped = await simulated.json()
-expect(stepped.ok === true && stepped.world?.time >= 1, 'simulate advanced time')
-
 const headApi = await fetchSite(new Request(`${origin}/api/health`, { method: 'HEAD' }))
-expect(headApi.status === 405, `HEAD health ${headApi.status}`)
+expect(headApi.status === 200, `HEAD health ${headApi.status}`)
 expect((await headApi.text()) === '', 'HEAD API has no body')
+
+// The survival game is retired from this host: its routes are gone (410)
+// for any method, nothing is computed, and no origin is granted access.
+for (const route of ['/api/terra/new', '/api/terra/act', '/api/terra/simulate']) {
+  for (const method of ['POST', 'GET', 'OPTIONS']) {
+    const retired = await fetchSite(
+      new Request(`${origin}${route}`, {
+        method,
+        headers: {
+          origin: 'https://andreibautin.github.io',
+          'content-type': 'application/json',
+          'access-control-request-method': 'POST',
+        },
+        ...(method === 'POST' ? { body: JSON.stringify({ seed: '83tzj46' }) } : {}),
+      }),
+    )
+    expect(retired.status === 410, `${method} ${route} ${retired.status}`)
+    expect(retired.headers.get('access-control-allow-origin') === null, `${route} grants no origin`)
+    const gone = await retired.json()
+    expect(
+      gone.ok === false && gone.error === 'retired' && !('world' in gone),
+      `${route} computes nothing`,
+    )
+  }
+}
+const unknown = await fetchSite(new Request(`${origin}/api/anything`))
+expect(unknown.status === 404, `unknown api ${unknown.status}`)
+const bundled = await readFile('dist-server/worker.js', 'utf8')
+for (const marker of ['harvest-tree', 'sharp-axe', 'Not in a camp', 'campfire'])
+  expect(!bundled.includes(marker), `no survival code in the API bundle (${marker})`)
 
 const pure = await fetchApi(new Request(`${origin}/api/health`))
 expect(pure.status === 200, 'standalone api health')
-expect((await pure.json()).app === 'terra', 'standalone app')
+expect((await pure.json()).mode === 'explorer', 'standalone explorer')
 
 const receipt = await fetchSite(new Request(`${origin}/verification.json`))
 expect(receipt.status === 503, `verification ${receipt.status}`)
@@ -182,4 +158,4 @@ if (failures.length > 0) {
   console.error(failures.join('\n'))
   process.exit(1)
 }
-console.info('Worker artifact routes, MIME, and Terra API passed. Verification stays unpassed.')
+console.info('Worker artifact routes, MIME, and explorer API passed. Verification stays unpassed.')

@@ -4,9 +4,10 @@ import path from 'node:path'
 
 /**
  * Same-origin Worker package. `pnpm build` has already written the Vite
- * client to `dist/` and the API-only bundle to `dist-server/worker.js`.
- * This copies that API bundle and embeds every static client file. It does
- * not publish, and it does not mark the build verified.
+ * client to `dist/` and the API bundle to `dist-server/worker.js` (health,
+ * and 410 for the retired survival routes; planets are generated in the
+ * browser). This copies that bundle and embeds every static client file.
+ * It does not publish, and it does not mark the build verified.
  *
  * The photographs and the rest of the client are about 3.2MB uncompressed.
  * 8MB raw and 12MB for the base64 module leave that set intact and refuse

@@ -1,10 +1,8 @@
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
-import type { IncomingMessage, ServerResponse } from 'node:http'
-import { fileURLToPath, pathToFileURL, URL } from 'node:url'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath, URL } from 'node:url'
 
-import { defineConfig, type Connect, type Plugin } from 'vite'
-import { MAX_REQUEST_BYTES } from './src/shared/transport-limits.ts'
+import { defineConfig, type Plugin } from 'vite'
 
 /**
  * Port 5185, pinned and strict. LiftOS takes 5184; a framework default
@@ -83,102 +81,15 @@ function strictPolicy(): Plugin {
         ["connect-src 'self' ws: wss:", "connect-src 'self'"],
         ["worker-src 'self' blob:", "worker-src 'self'"],
       ]
-      return loosened.reduce((page, [dev, built]) => {
+      const built = loosened.reduce((page, [dev, strict]) => {
         if (!page.includes(dev)) throw new Error(`index.html CSP: dev "${dev}" not found`)
-        return page.replace(dev, built)
+        return page.replace(dev, strict)
       }, html)
-    },
-  }
-}
-
-/** What a fetch-style Worker module exports: `src/server/worker.ts`. */
-interface FetchWorker {
-  readonly fetch: (request: Request) => Promise<Response>
-}
-
-/** The largest request body passed on; the worker refuses past its own, smaller cap. */
-const API_BODY_LIMIT = MAX_REQUEST_BYTES
-
-/**
- * Terra's API on the app's own port: `/api/*` handed to the same Worker
- * module the deploy runs, so the page always talks to its own origin. The
- * dev server loads the source through Vite (`ssrLoadModule`); preview loads
- * the built bundle from `dist-server/`.
- */
-function api(load: () => Promise<FetchWorker>): Connect.NextHandleFunction {
-  return (req: IncomingMessage, res: ServerResponse, next: Connect.NextFunction) => {
-    if (req.url === undefined || !req.url.startsWith('/api/')) {
-      next()
-      return
-    }
-    const chunks: Buffer[] = []
-    let size = 0
-    let refused = false
-    req.on('data', (chunk: Buffer) => {
-      size += chunk.length
-      if (size > API_BODY_LIMIT) {
-        refused = true
-        res.statusCode = 413
-        res.end()
-        req.destroy()
-        return
-      }
-      chunks.push(chunk)
-    })
-    req.on('end', () => {
-      if (refused) return
-      const headers = new Headers()
-      for (const [name, value] of Object.entries(req.headers)) {
-        if (typeof value === 'string') headers.set(name, value)
-      }
-      const method = req.method ?? 'GET'
-      const request = new Request(
-        new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`).href,
-        {
-          method,
-          headers,
-          ...(method === 'GET' || method === 'HEAD' ? {} : { body: Buffer.concat(chunks) }),
-        },
-      )
-      load()
-        .then((worker) => worker.fetch(request))
-        .then(async (response) => {
-          res.statusCode = response.status
-          response.headers.forEach((value, name) => {
-            res.setHeader(name, value)
-          })
-          res.end(Buffer.from(await response.arrayBuffer()))
-        })
-        .catch(() => {
-          res.statusCode = 502
-          res.end()
-        })
-    })
-  }
-}
-
-function terraApi(): Plugin {
-  return {
-    name: 'terra-api',
-    configureServer(server) {
-      server.middlewares.use(
-        api(async () => {
-          const module = await server.ssrLoadModule('/src/server/worker.ts')
-          return module.default as FetchWorker
-        }),
-      )
-    },
-    configurePreviewServer(server) {
-      const built = fileURLToPath(new URL('./dist-server/worker.js', import.meta.url))
-      server.middlewares.use(
-        api(async () => {
-          if (!existsSync(built)) throw new Error('dist-server/worker.js not built')
-          const module = (await import(/* @vite-ignore */ pathToFileURL(built).href)) as {
-            default: FetchWorker
-          }
-          return module.default
-        }),
-      )
+      // The explorer talks to no server: a built page may connect to its
+      // own origin and nothing else, so no API host can creep back in.
+      if (!/connect-src 'self';/.test(built))
+        throw new Error("index.html CSP: a build's connect-src must be exactly 'self'")
+      return built
     },
   }
 }
@@ -212,5 +123,5 @@ export default defineConfig({
     },
   },
   worker: { format: 'es' },
-  plugins: [serviceWorker(), strictPolicy(), terraApi()],
+  plugins: [serviceWorker(), strictPolicy()],
 })

@@ -3,9 +3,10 @@ import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 
 /**
- * Terra's server bundle: `src/server/worker.ts` and the pure game it runs,
- * as one ES module for a fetch-style Worker (`dist-server/worker.js`). No
- * Node built-ins, nothing external, nothing from the page.
+ * The Site's API bundle: `src/server/worker.ts` (health, and 410 for the
+ * retired survival routes) as one ES module for a fetch-style Worker
+ * (`dist-server/worker.js`), which `scripts/package-worker.mjs` wraps with
+ * the static client. No Node built-ins, nothing external, nothing from the page.
  */
 export default defineConfig({
   publicDir: false,

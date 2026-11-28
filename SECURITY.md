@@ -1,10 +1,11 @@
 # Security
 
-Planet Generator is a page and, for on-foot survival, one stateless API
-(`src/server/worker.ts`) on the page's own origin. A planet is made on the
-device from its seed; there is no account, no cookie, no database and no
-request that carries anything about the user beyond the survival world it
-asks to change. That shapes everything
+Planet Generator (Terra) is a planet explorer. A planet is made on the
+device, in the page and its browser workers, from the seed in the link.
+The Site serves those static files and one stateless API module
+(`src/server/worker.ts`) on the same origin, and that module accepts no
+writes: there is no account, no cookie, no database and no request that
+carries anything about the user. That shapes everything
 below: the job is to keep the page from being turned against the person
 viewing it, since there is nothing behind it to steal.
 
@@ -19,27 +20,21 @@ viewing it, since there is nothing behind it to steal.
 Nothing is written into the page as HTML: there is no `innerHTML` in `src/`.
 Names and text go in by `textContent`.
 
-## The survival API
+## The Site's API
 
-| Route                      | Reads                    | Rule                                                                                        |
-| -------------------------- | ------------------------ | ------------------------------------------------------------------------------------------- |
-| `GET /api/health`          | nothing                  | Name, version and limits.                                                                   |
-| `POST /api/terra/new`      | `{ seed }`               | A seven-character seed, or 400.                                                             |
-| `POST /api/terra/act`      | `{ world, at, command }` | `parseWorld` and `parseCommand`: every field typed and ranged, every list capped; else 400. |
-| `POST /api/terra/simulate` | `{ world, conditions }`  | At most 12 seconds, stepped a quarter second at a time; at most 48 trees.                   |
+| Route                                              | Reads   | Answer                                                                                |
+| -------------------------------------------------- | ------- | ------------------------------------------------------------------------------------- |
+| `GET`/`HEAD /api/health`                           | nothing | `{ ok, app: 'terra', mode: 'explorer', generation: 'browser', writes: 0 }`; else 405. |
+| `/api/terra/new`, `/act`, `/simulate` (any method) | nothing | 410 `retired`: the survival game is no longer served, and no flag brings it back.     |
+| any other `/api/...`                               | nothing | 404.                                                                                  |
 
-Bodies over 1 MiB are refused (413) by both the worker and dev middleware,
-counted incrementally as bytes. Responses have a 2 MiB read budget, allowing
-headroom above a fully populated valid world. JSON only, `no-store`, `nosniff`.
-The Worker-hosted app and development call their own origin. The existing
-GitHub Pages frontend is explicitly allowed credential-free JSON preflights
-to the public Terra host; unrelated origins and cross-origin localhost access
-are refused. CSP names only that additional API host. The
-worker keeps no state, logs nothing, calls nothing outside itself and needs
-no secret. A player can edit their own saved world (it is single-player, with
-no account), so the server checks a world's shape and bounds, not its
-history; the page's claims (where the survivor stands, which drawn tree it
-swings at) are checked for plausibility: inside the camp, within reach.
+No route reads a request body, so no body size, JSON or world parsing is
+exposed. Every answer is JSON, `no-store` and `nosniff`. No origin is granted
+cross-origin access: no `access-control-allow-*` header is ever sent, so the
+old Pages frontend cannot call the Site either. The module keeps no state,
+logs nothing, calls nothing outside itself and needs no secret. The survival
+game's rules and server are kept only in the archive branch
+`preserve/terra-survival-20261128`, not in this build.
 
 ## What the page may do
 
@@ -49,7 +44,9 @@ atlas pictures and the clips), no plugins, no `<base>`, no form targets.
 `connect-src` and `worker-src` are `'self'` in a build; the dev server's
 `ws:` and `blob:` workers (its hot reload and its reconnect after a restart)
 are stripped by the `planet-strict-csp` plugin in `vite.config.ts`, which
-fails the build if it cannot find them. `<meta name="referrer" content="no-referrer">` keeps a
+fails the build if it cannot find them, and fails it again unless the built
+`connect-src` is exactly `'self'`: the explorer needs no API host, so none
+may be listed. `<meta name="referrer" content="no-referrer">` keeps a
 seed link from leaking to any page reached from it.
 
 ## Supply chain
@@ -104,4 +101,3 @@ as hostile. The worker's scope is the project's base path.
 ## Reporting
 
 Open a private security advisory on the GitHub repository.
-Survival requests and responses use the shared transport budgets before parsing. Malformed UTF-8 is rejected. The Vite adapter preserves the request authority (including its port). The client keeps at most 16 queued jobs, validates returned seed/revision, and aborts/discards work from earlier world epochs. This is a stateless local-save sandbox, without multiplayer authority or a distributed request-rate limiter.

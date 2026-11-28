@@ -49,27 +49,6 @@ const appBoundary = {
   ],
 }
 
-const gameBoundary = {
-  patterns: [
-    {
-      group: [
-        'three',
-        'three/*',
-        '@/render/*',
-        '@/ui/*',
-        '@/app/*',
-        '@/server/*',
-        '../render/*',
-        '../ui/*',
-        '../app/*',
-        '../server/*',
-      ],
-      message:
-        'game/ is the survival rules, run by the server and read by the page: pure, tested in Node. It may use generation/ and shared/ only.',
-    },
-  ],
-}
-
 const serverBoundary = {
   patterns: [
     {
@@ -83,8 +62,7 @@ const serverBoundary = {
         '../ui/*',
         '../app/*',
       ],
-      message:
-        'server/ is a stateless fetch Worker over game/: no renderer, no DOM, no page state.',
+      message: "server/ is the Site's stateless fetch Worker: no renderer, no DOM, no page state.",
     },
   ],
 }
@@ -152,7 +130,7 @@ export default tseslint.config(
         'error',
         {
           name: 'localStorage',
-          message: 'Browser storage lives in ui/atlas-store.ts and ui/survival-store.ts only.',
+          message: 'Browser storage lives in one place: ui/atlas-store.ts.',
         },
       ],
       'no-restricted-properties': [
@@ -160,7 +138,7 @@ export default tseslint.config(
         {
           object: 'window',
           property: 'localStorage',
-          message: 'Browser storage lives in ui/atlas-store.ts and ui/survival-store.ts only.',
+          message: 'Browser storage lives in one place: ui/atlas-store.ts.',
         },
       ],
     },
@@ -178,10 +156,6 @@ export default tseslint.config(
     rules: { 'no-restricted-imports': ['error', appBoundary] },
   },
   {
-    files: ['src/game/**/*.ts'],
-    rules: { 'no-restricted-imports': ['error', gameBoundary] },
-  },
-  {
     files: ['src/server/**/*.ts'],
     rules: { 'no-restricted-imports': ['error', serverBoundary] },
   },
@@ -195,7 +169,7 @@ export default tseslint.config(
     rules: { 'no-console': 'off' },
   },
   {
-    files: ['src/ui/atlas-store.ts', 'src/ui/survival-store.ts'],
+    files: ['src/ui/atlas-store.ts'],
     rules: { 'no-restricted-properties': 'off' },
   },
   {
