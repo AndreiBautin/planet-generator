@@ -13,7 +13,7 @@ rem ---------------------------------------------------------------
 
 set "ROOT=%~dp0"
 set "PORT=5185"
-set "APP_URL=http://localhost:%PORT%"
+set "APP_URL=http://127.0.0.1:%PORT%"
 set "NO_OPEN=0"
 if /I "%~1"=="--no-open" set "NO_OPEN=1"
 
@@ -82,7 +82,7 @@ set "WP_LABEL=%~2"
 set /a WP_LEFT=%~3
 <nul set /p "=[wait] Waiting for %WP_LABEL% on port %WP_PORT% "
 :wait_loop
-powershell -NoProfile -Command "try { $page=Invoke-WebRequest 'http://localhost:%WP_PORT%/' -UseBasicParsing -TimeoutSec 2; $api=Invoke-RestMethod 'http://localhost:%WP_PORT%/api/health' -TimeoutSec 2; if ($page.StatusCode -eq 200 -and $api.app -eq 'terra') { exit 0 }; exit 1 } catch { exit 1 }" >nul 2>&1
+powershell -NoProfile -Command "try { $page=Invoke-WebRequest 'http://127.0.0.1:%WP_PORT%/' -UseBasicParsing -TimeoutSec 2; $api=Invoke-RestMethod 'http://127.0.0.1:%WP_PORT%/api/health' -TimeoutSec 2; if ($page.StatusCode -eq 200 -and $api.app -eq 'terra') { exit 0 }; exit 1 } catch { exit 1 }" >nul 2>&1
 if not errorlevel 1 (
   echo  ok
   exit /b 0

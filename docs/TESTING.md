@@ -398,3 +398,17 @@ event alone, a grant landing after Craft closed again, asking while not
 permitted, revoking a held lock, refusal and `pointerlockerror`, and
 Craft-open W, digit, E and F suppression with Tab and Escape still acting and
 Space, Enter and arrows left native.
+
+Native Chrome on the integrated November 28 source confirmed Tab opening Craft,
+arrow/Enter recipe activation (an honest insufficient-materials response), Tab
+closing it, key 6 selecting Ice, a real canvas cast producing a solid slab that
+remained after selecting Hands, and Escape releasing the cursor. This does not
+exercise every late pointer-grant race or sustained movement sequence.
+
+The Windows `start-app.bat --no-open` was actually run with port 5185 free:
+the page and `/api/health` answered and the launcher returned success. A second
+run refused the occupied port with exit 1. The test server/window was stopped
+and the existing operator preview restored. Vite and the launcher now bind
+`127.0.0.1`, matching portfolio links instead of depending on Windows localhost
+IPv4/IPv6 resolution. Dependency installation on a fresh machine and a missing
+Node/pnpm installation were not induced.
