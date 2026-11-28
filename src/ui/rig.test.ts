@@ -204,3 +204,59 @@ describe('on foot', () => {
     expect(rig.glideEye()).toBeGreaterThan(1.004)
   })
 })
+
+describe('mouse flight', () => {
+  const start = (
+    mayPoint?: () => boolean,
+  ): {
+    rig: ReturnType<typeof createRig>
+    clock: ReturnType<typeof fixedClock>
+  } => {
+    const clock = fixedClock(0)
+    const rig = createRig(clock, () => () => 1, mayPoint)
+    rig.fly({ position: [0, 0, 1], heading: [1, 0, 0] })
+    flyFor(rig, clock, 3)
+    return { rig, clock }
+  }
+
+  it('flies forward and turns from mouse position without any grab, drag or key', () => {
+    const { rig, clock } = start()
+    const before = rig.viewpoint()?.position
+    rig.gestures.point?.({ x: 0.8, y: 0 })
+    flyFor(rig, clock, 1)
+    expect(rig.viewpoint()?.position).not.toEqual(before)
+    expect(Math.abs(rig.viewpoint()?.heading[1] ?? 0)).toBeGreaterThan(0.2)
+  })
+
+  it('clears a held turn when a sheet opens, without waiting for a mouse event', () => {
+    let allowed = true
+    const { rig, clock } = start(() => allowed)
+    rig.gestures.point?.({ x: 1, y: 0 })
+    flyFor(rig, clock, 0.3)
+    allowed = false
+    flyFor(rig, clock, 3)
+    allowed = true
+    const heading = rig.viewpoint()?.heading ?? [0, 0, 0]
+    flyFor(rig, clock, 1)
+    const after = rig.viewpoint()?.heading ?? [0, 0, 0]
+    expect(Math.abs(after[1] - heading[1])).toBeLessThan(0.002)
+  })
+
+  it('never turns a held postcard, a tour, or a walking camera on hover', () => {
+    const { rig, clock } = start()
+    rig.hold('frame')
+    const before = rig.viewpoint()
+    rig.gestures.point?.({ x: 1, y: -1 })
+    flyFor(rig, clock, 2)
+    expect(rig.viewpoint()).toEqual(before)
+    rig.hold(undefined)
+    rig.tour(true)
+    rig.gestures.point?.({ x: 1, y: -1 })
+    expect(rig.touring()).toBe(true)
+    rig.walk(() => ({ eye: [0, 0, 1], look: [1, 0, 1], up: [0, 0, 1], rush: 0 }))
+    const view = rig.view().surface
+    rig.gestures.point?.({ x: 1, y: -1 })
+    flyFor(rig, clock, 1)
+    expect(rig.view().surface).toEqual(view)
+  })
+})

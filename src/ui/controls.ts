@@ -11,6 +11,8 @@ import type { Clock } from '@/app/clock'
  * caller's to know.
  */
 export interface GestureHandlers {
+  /** Desktop flight stick, normalised about the canvas centre; absent off the view. */
+  readonly point?: (point: { readonly x: number; readonly y: number } | undefined) => void
   /** A finger landed. */
   readonly grab: () => void
   /** A finger moved by (dx, dy) pixels over `seconds`, on a target `height` pixels tall. */
@@ -41,6 +43,7 @@ export function attachGestures(
   }
 
   const down = (event: PointerEvent): void => {
+    if (event.pointerType !== 'mouse') handlers.point?.(undefined)
     target.setPointerCapture(event.pointerId)
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
     handlers.grab()
@@ -48,6 +51,13 @@ export function attachGestures(
   }
 
   const move = (event: PointerEvent): void => {
+    if (event.pointerType === 'mouse' && document.pointerLockElement === null) {
+      const box = target.getBoundingClientRect()
+      handlers.point?.({
+        x: ((event.clientX - box.left) / Math.max(1, box.width)) * 2 - 1,
+        y: ((event.clientY - box.top) / Math.max(1, box.height)) * 2 - 1,
+      })
+    }
     const before = pointers.get(event.pointerId)
     if (before === undefined) return
     const now = clock.now()
@@ -80,11 +90,26 @@ export function attachGestures(
     event.preventDefault()
     handlers.wheel(event.deltaY)
   }
+  const neutral = (): void => handlers.point?.(undefined)
+  const cancel = (): void => {
+    neutral()
+    if (pointers.size > 0) handlers.release(0)
+    pointers.clear()
+  }
+  const lost = (event: PointerEvent): void => {
+    up(event)
+    neutral()
+  }
 
   target.addEventListener('pointerdown', down)
   target.addEventListener('pointermove', move)
   target.addEventListener('pointerup', up)
   target.addEventListener('pointercancel', up)
+  target.addEventListener('pointerleave', neutral)
+  target.addEventListener('pointercancel', neutral)
+  target.addEventListener('lostpointercapture', lost)
+  window.addEventListener('blur', cancel)
+  document.addEventListener('visibilitychange', cancel)
   target.addEventListener('wheel', scroll, { passive: false })
 
   return () => {
@@ -92,6 +117,11 @@ export function attachGestures(
     target.removeEventListener('pointermove', move)
     target.removeEventListener('pointerup', up)
     target.removeEventListener('pointercancel', up)
+    target.removeEventListener('pointerleave', neutral)
+    target.removeEventListener('pointercancel', neutral)
+    target.removeEventListener('lostpointercapture', lost)
+    window.removeEventListener('blur', cancel)
+    document.removeEventListener('visibilitychange', cancel)
     target.removeEventListener('wheel', scroll)
   }
 }

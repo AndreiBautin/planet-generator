@@ -134,7 +134,17 @@ window.addEventListener('pointerdown', () => {
 // Recording is for looking at the planet; the splash would only sit in front of it.
 if (recording) document.body.classList.remove('booting')
 // Over the trees as well as the ground: at its lowest the glide flew through the pines.
-const rig = createRig(clock, () => (direction) => canopyRadiusAt(planet, direction))
+const rig = createRig(
+  clock,
+  () => (direction) => canopyRadiusAt(planet, direction),
+  // Read at frame time too: opening a sheet by keyboard cancels a stale stick.
+  () =>
+    !document.body.matches('.postcarding, .systeming, .forming') &&
+    document.querySelector(
+      '#map:not([hidden]), #atlas:not([hidden]), #system:not([hidden]), #keys:not([hidden]), .camp-navigation:not([hidden])',
+    ) === null &&
+    document.getElementById('dials')?.hidden === true,
+)
 attachGestures(canvas, clock, rig.gestures)
 const builder = createBuilder(navigator.hardwareConcurrency)
 const scene = startScene(canvas, clock, rig.view, {
@@ -180,7 +190,7 @@ const show = async (born: boolean): Promise<void> => {
   campNavigation.update(survival.camps())
   if (walkHere !== null) {
     walkHere.disabled = false
-    walkHere.title = 'Drop down and walk here'
+    walkHere.title = 'Land gently and walk here'
   }
 }
 
@@ -244,7 +254,7 @@ const hud = attachHud({
   },
   onFly: () => {
     letGo()
-    if (rig.flying()) rig.land(scene.orbitOver)
+    if (rig.flying()) survival.drop()
     else rig.fly(scene.diveFrom())
     hud.flying(rig.flying())
   },

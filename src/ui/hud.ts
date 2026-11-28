@@ -11,7 +11,7 @@ export interface HudHandlers {
   readonly onNew: () => void
   readonly onShare: () => void
   readonly onDials: (dials: Dials) => void
-  /** Fly when orbiting, land when flying. */
+  /** Fly when orbiting, descend to walk when flying. */
   readonly onFly: () => void
   /** Start a tour (flying off if in orbit), or stop one. */
   readonly onTour: () => void
@@ -118,6 +118,12 @@ export function attachHud(handlers: HudHandlers): Hud {
     },
     flying: (flying) => {
       fly.textContent = flying ? 'Land' : 'Fly'
+      fly.title = flying ? 'Land gently and walk here' : 'Fly over this world'
+      element('hint', HTMLElement).textContent = flying
+        ? window.matchMedia('(pointer: coarse)').matches
+          ? 'Drag to steer · pinch for height · Land to walk'
+          : 'Move the mouse to steer · scroll for height · Land to walk'
+        : 'Drag to turn · scroll or pinch to zoom'
       fly.setAttribute('aria-pressed', String(flying))
       document.body.classList.toggle('flying', flying)
     },

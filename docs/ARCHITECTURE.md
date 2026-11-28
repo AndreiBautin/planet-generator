@@ -170,6 +170,12 @@ and pressing Fly:
    `canopyRadiusAt` — the same arithmetic the patches and trees are drawn
    with. `ui/flight.ts` blends the orbit camera into the glide over the
    dive; gestures (`ui/controls.ts`) and keys (`ui/keys.ts`) steer it.
+   Desktop hover supplies a normalised sustained stick to `glide.advance`;
+   it sets a bounded turn rate instead of accumulating pointer-event deltas.
+   `rig.ts` clears the stick on camera changes, holds, and open UI; the DOM
+   adapter clears it on leave, cancellation, focus loss and hidden documents.
+   Touch retains drag steering. The main **Land** control enters survival's
+   descent; **Escape** retains the eased return to orbit.
 
 ## Where new code goes
 

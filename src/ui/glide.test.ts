@@ -24,6 +24,38 @@ const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2
 
 const start = startGlide([0, 0, 1], [1, 0, 0], flat)
 
+describe('continuous mouse stick', () => {
+  it('has a neutral centre, bounded sustained turn, and no accumulation from event frequency', () => {
+    let glide = start
+    for (let i = 0; i < 180; i += 1) glide = advance(glide, 1 / 60, flat, { x: 0.1, y: -0.1 })
+    expect(glide.yawRate).toBe(0)
+    expect(glide.pitch).toBe(0)
+    for (let i = 0; i < 360; i += 1) glide = advance(glide, 1 / 60, flat, { x: 10, y: -10 })
+    expect(glide.yawRate).toBeCloseTo(0.85, 5)
+    expect(glide.pitch).toBeLessThanOrEqual(0.32)
+    expect(glide.eye).toBeGreaterThanOrEqual(1.0025)
+    for (let i = 0; i < 180; i += 1) glide = advance(glide, 1 / 60, flat, { x: 0, y: 0 })
+    expect(glide.yawRate).toBeLessThan(0.001)
+    expect(Math.abs(glide.pitch)).toBeLessThan(0.001)
+  })
+
+  it('follows the same held mouse position across frame rates and rejects nonfinite axes', () => {
+    const atRate = (fps: number): Glide => {
+      let glide = start
+      for (let frame = 0; frame < fps * 2; frame += 1)
+        glide = advance(glide, 1 / fps, flat, { x: 0.7, y: 0 })
+      return glide
+    }
+    const low = atRate(30)
+    const high = atRate(144)
+    expect(low.yawRate).toBeCloseTo(high.yawRate, 8)
+    expect(dot(low.heading, high.heading)).toBeGreaterThan(0.999)
+    const invalid = advance(start, 1 / 60, flat, { x: Number.NaN, y: Number.POSITIVE_INFINITY })
+    expect(invalid.yawRate).toBe(0)
+    expect(invalid.pitch).toBe(0)
+  })
+})
+
 describe('gliding', () => {
   it('starts above the ground at its altitude, heading along the ground', () => {
     expect(start.eye).toBeCloseTo(1 + start.altitude, 10)

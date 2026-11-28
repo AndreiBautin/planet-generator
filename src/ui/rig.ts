@@ -173,7 +173,11 @@ const DEEP_ENOUGH = 0.0042
 const clamp = (value: number, low: number, high: number): number =>
   Math.min(high, Math.max(low, value))
 
-export function createRig(clock: Clock, ground: () => Ground): Rig {
+export function createRig(
+  clock: Clock,
+  ground: () => Ground,
+  mayPoint: () => boolean = () => true,
+): Rig {
   // Under the sea, the glide flies over the sea bed and under a ceiling
   // just below the surface (`submerge`).
   let under: Ground | undefined
@@ -238,12 +242,14 @@ export function createRig(clock: Clock, ground: () => Ground): Rig {
   }
 
   let foot: (() => Pose) | undefined
+  let pointer: { readonly x: number; readonly y: number } | undefined
   const view = (): CameraView => {
     if (foot !== undefined) {
       last = clock.now()
       return { orbit, surface: foot(), blend: 1, onFoot: true }
     }
     const now = clock.now()
+    if (!mayPoint()) pointer = undefined
     // Held, nothing moves on: no coast, no flight, no tour.
     const seconds = held === undefined ? (now - last) / 1000 : 0
     last = now
@@ -282,7 +288,8 @@ export function createRig(clock: Clock, ground: () => Ground): Rig {
         altitude: glide.altitude + (goal - glide.altitude) * Math.min(1, seconds * 0.35),
       }
     }
-    if (glide !== undefined) glide = advance(glide, seconds, groundNow())
+    if (glide !== undefined)
+      glide = advance(glide, seconds, groundNow(), touring ? undefined : pointer)
     if (glide !== undefined && under !== undefined) {
       // Too shallow to stay under: come up.
       if (under(glide.position) + UNDER_CLEARANCE > SEA_CEILING) comeUp(true)
@@ -307,6 +314,19 @@ export function createRig(clock: Clock, ground: () => Ground): Rig {
   }
 
   const gestures: GestureHandlers = {
+    point: (point) => {
+      if (
+        foot !== undefined ||
+        held !== undefined ||
+        !steersGlide(flight) ||
+        touring ||
+        !mayPoint()
+      ) {
+        pointer = undefined
+        return
+      }
+      pointer = point
+    },
     grab: () => {
       if (foot !== undefined) return
       takeOver()
@@ -321,8 +341,9 @@ export function createRig(clock: Clock, ground: () => Ground): Rig {
         glide = stillGlide(turned, groundNow(), turned.altitude, turned.pitch - (dy / h) * 1.2)
         return
       }
-      if (steersGlide(flight) && glide !== undefined) glide = steer(glide, dx, dy, height)
-      else orbit = drag(orbit, dx, dy, seconds, height)
+      if (steersGlide(flight) && glide !== undefined) {
+        if (pointer === undefined) glide = steer(glide, dx, dy, height)
+      } else orbit = drag(orbit, dx, dy, seconds, height)
     },
     release: (sinceMove) => {
       if (foot !== undefined) return
@@ -361,11 +382,13 @@ export function createRig(clock: Clock, ground: () => Ground): Rig {
     view,
     gestures,
     fly: (from) => {
+      pointer = undefined
       rising = undefined
       glide = startGlide(from.position, from.heading, groundNow())
       flight = dive(flight, clock.now())
     },
     land: (over) => {
+      pointer = undefined
       setTouring(false)
       comeUp(false)
       rising = undefined
@@ -398,6 +421,7 @@ export function createRig(clock: Clock, ground: () => Ground): Rig {
       surfaced = listener
     },
     cut: () => {
+      pointer = undefined
       foot = undefined
       comeUp(false)
       rising = undefined
@@ -407,10 +431,12 @@ export function createRig(clock: Clock, ground: () => Ground): Rig {
     },
     flying: () => steersGlide(flight),
     nudge: (turn, climb) => {
+      pointer = undefined
       takeOver()
       if (glide !== undefined && steersGlide(flight)) glide = steer(glide, turn, climb, 1)
     },
     tour: (on, stops) => {
+      pointer = undefined
       guide = on && stops !== undefined && stops.length > 0 ? startGuide(stops) : undefined
       setTouring(on && glide !== undefined)
     },
@@ -422,6 +448,7 @@ export function createRig(clock: Clock, ground: () => Ground): Rig {
       told = listener
     },
     hold: (mode) => {
+      pointer = undefined
       held = mode
       if (mode === undefined) return
       setTouring(false)
@@ -461,6 +488,7 @@ export function createRig(clock: Clock, ground: () => Ground): Rig {
       beyond = listener
     },
     walk: (eye) => {
+      pointer = undefined
       foot = eye
       if (eye === undefined) return
       setTouring(false)
@@ -472,6 +500,7 @@ export function createRig(clock: Clock, ground: () => Ground): Rig {
     },
     walking: () => foot !== undefined,
     takeOff: (from) => {
+      pointer = undefined
       foot = undefined
       rising = undefined
       const floor = groundNow()(from.position)
@@ -483,6 +512,7 @@ export function createRig(clock: Clock, ground: () => Ground): Rig {
     },
     glideEye: () => (glide !== undefined && steersGlide(flight) ? glide.eye : undefined),
     place: (spot) => {
+      pointer = undefined
       setTouring(false)
       if (spot.kind === 'glide') {
         const start = startGlide(spot.position, spot.heading, groundNow())

@@ -30,11 +30,12 @@ app and works offline after the first visit — a planet is generated on the
 device, so there is nothing to download per world.
 
 - **Drag** to turn it, **flick** to let it coast, **pinch** (or scroll) to zoom.
-- **Fly** dives to the ground in the middle of the view and glides on by
-  itself: drag sideways to turn, up and down to climb and dive, pinch to
-  change height. **Land** rises back into orbit. Arrow keys (or WASD) and
-  Escape work on a keyboard; **?** lists the keys. While flying, **Dive**
-  goes under the sea.
+- **Fly** glides forward by itself. On desktop, move the mouse toward a side
+  to turn, up/down to climb/descend; the centre levels the flight, with no
+  dragging or WASD needed. Scroll changes height. On touch, drag to steer
+  and pinch for height. **Land** descends to walk on the terrain below;
+  **Escape** returns to orbit. Arrow keys/WASD remain optional. **?** lists
+  the keys. While flying, **Dive** goes under the sea.
 - **Tour** flies itself: to the world's highest peak, largest lake and
   longest river, named as they come into view, then wanders.
 - **New planet** makes another; **Back** returns to the one before.
@@ -55,7 +56,7 @@ the rarer ones less often, and each has its own name.
 
 ## On foot
 
-While flying, **Walk here** (the figure on the right) drops you onto the
+While flying, **Land** (or the figure on the right) brings you onto the
 ground below. Bare-handed: strip bushes for fibre and berries, pick up
 stones, fell trees (slowly by hand), then craft an axe, pick and shovel
 (Tab). Build three-metre floors, walls and roofs, a campfire and a bed (2,
