@@ -109,6 +109,9 @@ The cursor stays in the left steering region even when moving slightly right
 within it; turn direction depends on position, not movement direction.
 Touch and orbit still drag; keyboard input clears the mouse stick, and tours
 and held postcards ignore hover. Land continues to return to orbit.
+The initial drop ignores mouse-position input until the glide has arrived;
+that input is discarded, so a cursor above centre cannot pitch the arrival
+up into the sky. A fresh movement after arrival resumes normal steering.
 
 ## The rules are lint errors, not prose
 

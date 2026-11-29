@@ -295,7 +295,9 @@ export function createRig(
   const gestures: GestureHandlers = {
     point: (point) => {
       pointer =
-        held === undefined && steersGlide(flight) && !touring && mayPoint() ? point : undefined
+        held === undefined && flight.mode === 'gliding' && !touring && mayPoint()
+          ? point
+          : undefined
     },
     grab: () => {
       pointer = undefined

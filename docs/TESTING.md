@@ -21,6 +21,9 @@ keeps reporting a left steering position. `ui/rig.test.ts` checks held-position
 turning, that same direction regression, and suppression when panels open,
 postcards hold, or tours run. `ui/glide.test.ts` checks the central neutral area,
 useful turning near it, and full response well before the screen edge.
+The rig also simulates above-centre pointer events throughout a complete drop:
+the arrival must look ahead and slightly down at the terrain, keep level until
+a fresh input, and still allow an intentional climb afterwards.
 
 These Node tests do not certify visual layout, mobile touch feel or GPU
 smoothness. Those require native renderer acceptance; neither a source test

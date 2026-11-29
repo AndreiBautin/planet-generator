@@ -4,6 +4,7 @@ import { fixedClock } from '@/app/clock'
 import { SEA_RADIUS } from '@/render/water'
 
 import { createRig } from './rig'
+import { DIVE_MS } from './flight'
 
 /** Fly the rig for `seconds`, a frame at a time; the eye's distance from the centre at each frame. */
 function flyFor(
@@ -176,6 +177,30 @@ describe('the rig between orbit and flight', () => {
 })
 
 describe('mouse flight', () => {
+  it('arrives looking ahead at the terrain despite a cursor above centre during the drop', () => {
+    const clock = fixedClock(0)
+    const rig = createRig(clock, () => () => 1)
+    rig.fly({ position: [0, 0, 1], heading: [1, 0, 0] })
+    for (let frame = 0; frame < 60; frame += 1) {
+      rig.gestures.point?.({ x: 0, y: -1 })
+      clock.advance(DIVE_MS / 60)
+      rig.view()
+    }
+    const arrival = rig.view()
+    expect(arrival.blend).toBe(1)
+    const pose = arrival.surface
+    if (pose === undefined) throw new Error('A completed drop must have a flight view')
+    const forward = pose.look.map((value, axis) => value - (pose.eye[axis] ?? 0))
+    const vertical = forward.reduce((sum, value, axis) => sum + value * (pose.eye[axis] ?? 0), 0)
+    expect(vertical).toBeLessThan(-0.1)
+    flyFor(rig, clock, 0.5)
+    expect(rig.viewpoint()?.tilt).toBe(0)
+    // A fresh movement after arrival can still deliberately climb.
+    rig.gestures.point?.({ x: 0, y: -1 })
+    flyFor(rig, clock, 1)
+    expect(rig.viewpoint()?.tilt ?? 0).toBeGreaterThan(0.2)
+  })
+
   const start = (
     mayPoint?: () => boolean,
   ): {
