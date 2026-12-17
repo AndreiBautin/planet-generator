@@ -1,14 +1,27 @@
 # TERRA
 
+Generate, explore and share seeded planets in the browser.
+
+**Live demo:** [Explore TERRA](https://andreibautin.github.io/planet-generator/)
+
+On Dec 17, 2026, the GitHub Pages deployment was verified at [commit `07b0772`](https://github.com/andreibautin/planet-generator/commit/07b0772b697171f27c27655e673605269f4b3aa2).
+
+**Verify:** `pnpm verify`
+
+**Engineering decision and tradeoff:** Generate each world locally as a pure
+function of its seed and four dials. Links reproduce worlds without a hosted
+game backend, but generator changes must preserve that promise: literal-value
+tests pin the output so refactors cannot silently change shared worlds.
+
+## Explore
+
 Procedural planet explorer.
 
-Press **New planet**, choose a type and settings, then **Generate** and a world is born — continents, seas, ice caps,
-clouds and a glowing rim of air — that you can spin with a finger, dive
+Press **New planet**, choose a type and settings, then **Generate** and a world is born - continents, seas, ice caps,
+clouds and a glowing rim of air - that you can spin with a finger, dive
 down to and fly over, and share with a link. Every planet comes from a
 seed. The same link opens the same world. The planet is generated in this
 browser, in workers. There is no hosted game backend.
-
-**Live:** [andreibautin.github.io/planet-generator](https://andreibautin.github.io/planet-generator/)
 
 ## What is in a world
 
@@ -44,35 +57,20 @@ device, so there is nothing to download per world.
 - **Tour** flies itself: to the world's highest peak, largest lake and
   longest river, named as they come into view, then wanders.
 - **New planet** opens a draft: Random, Temperate, Ocean, Desert, Frozen or Volcanic, with water, temperature, roughness and season. **Generate** creates it; Cancel or Escape leaves the current world and link untouched. **Back** returns to the one before.
-- **Tune** opens the dials — sea level (lava level on volcanic worlds), temperature, roughness and season. They
+- **Tune** opens the dials - sea level (lava level on volcanic worlds), temperature, roughness and season. They
   are in the link too, so a shared planet arrives as you tuned it.
 - **Share** opens the share sheet, or copies the link where there is none.
 - **The rail** on the right: sound; **the camera**, which makes a postcard
   (the view holds still, and you pick a framing, the time of day, the
   height and a caption, with a link back to the same place at the same
-  hour — **P** takes a plain picture instead); **the atlas** of every world
+  hour - **P** takes a plain picture instead); **the atlas** of every world
   this browser has been to, with a star to keep one; **the star system**,
   whose sister worlds you can fly to (zooming far out opens it too);
   **the map** (**M**), where a press flies there; and **clip**, ten seconds
   of the view as a video.
 
-Five kinds of world turn up — temperate, ocean, desert, frozen and volcanic —
+Five kinds of world turn up - temperate, ocean, desert, frozen and volcanic -
 the rarer ones less often, and each has its own name.
-
-## Run it
-
-Double-click **`start-app.bat`** (Windows). It checks for Node and pnpm,
-installs dependencies on first run, refuses to start if port 5185 is taken,
-starts the dev server in its own window and opens
-[http://127.0.0.1:5185](http://127.0.0.1:5185).
-
-Or by hand:
-
-```sh
-pnpm install
-pnpm dev        # http://127.0.0.1:5185
-pnpm verify     # typecheck + lint + dead code + format + tests with coverage + build
-```
 
 ## The one idea
 
@@ -98,3 +96,18 @@ TypeScript (strict), Vite, Three.js, Vitest, ESLint and Prettier, managed
 with pnpm; a hand-written service worker and a generated icon set, deployed
 as a static site to GitHub Pages. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
 [docs/TESTING.md](docs/TESTING.md) and [SECURITY.md](SECURITY.md).
+
+## Run it
+
+Double-click **`start-app.bat`** (Windows). It checks for Node and pnpm,
+installs dependencies on first run, refuses to start if port 5185 is taken,
+starts the dev server in its own window and opens
+[http://127.0.0.1:5185](http://127.0.0.1:5185).
+
+Or by hand:
+
+```sh
+pnpm install
+pnpm dev        # http://127.0.0.1:5185
+pnpm verify     # typecheck + lint + dead code + format + tests with coverage + build
+```
